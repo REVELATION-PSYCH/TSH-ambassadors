@@ -151,8 +151,8 @@ img{max-width:100%}
 
 /* earn */
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,5vw,72px);align-items:start}
-.callout{display:flex;gap:14px;background:var(--moneySoft);border:1px solid color-mix(in srgb,var(--money) 22%,transparent);border-radius:var(--r);padding:18px 20px;margin:8px 0 24px}
-.callout b{color:var(--money);font:800 22px "Plus Jakarta Sans",sans-serif;white-space:nowrap;letter-spacing:-.02em}
+.callout{display:flex;align-items:center;gap:16px;background:var(--moneySoft);border:1px solid color-mix(in srgb,var(--money) 22%,transparent);border-radius:var(--r);padding:18px 20px;margin:8px 0 24px}
+.callout b{color:var(--money);font:800 22px "Plus Jakarta Sans",sans-serif;white-space:nowrap;flex:none;line-height:1.2;letter-spacing:-.02em}
 .callout p{margin:0;color:var(--ink2);font-size:15px}
 .timeline{list-style:none;padding:0;margin:24px 0 0;position:relative}
 .timeline li{position:relative;padding:0 0 20px 36px;color:var(--ink2);font-size:15px}
@@ -307,7 +307,7 @@ details p{color:var(--mute);margin:-6px 0 22px}
   .card,.steps li{padding:22px}
   .stat{padding:18px}
   .table div{padding:16px 18px}
-  .callout{flex-direction:column;gap:4px}
+  .callout{flex-direction:column;align-items:flex-start;gap:4px}
   .row{grid-template-columns:minmax(0,1fr)}
   .line{flex-direction:column;align-items:stretch}
   .copy{align-self:flex-start}
