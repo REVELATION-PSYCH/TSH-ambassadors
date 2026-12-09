@@ -50,6 +50,7 @@ main.dash{padding:28px 0 64px}
 .badge{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
 .b-New,.b-Pending{background:var(--moneySoft);color:var(--money)}
 .b-Account{background:var(--brandSoft);color:var(--brandInk)}
+.b-Approved{background:#eef6ff;color:#1d4ed8}
 .b-Upgraded,.b-Paid,.b-Yes{background:var(--okSoft);color:var(--ok)}
 .b-Declined,.b-Rejected,.b-No{background:var(--bg2);color:var(--mute)}
 .b-Overdue{background:var(--badSoft);color:var(--bad)}
@@ -74,6 +75,28 @@ details.more summary::after{display:none}
 .hubLink{display:inline-flex;gap:6px;align-items:center;font-weight:600}
 .toastA{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;font-size:14px;transition:all .25s;z-index:60;max-width:calc(100% - 24px)}
 .toastA.on{opacity:1;transform:translate(-50%,0)}
+.cSec{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:16px}
+.cSec h2{font-size:20px;margin:0 0 4px}
+.cSec>p{color:var(--mute);font-size:14px;margin:0 0 14px}
+.cRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;border-top:1px solid var(--line);padding:14px 0}
+.cRow:first-of-type{border-top:0}
+.cFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cFields .wide{grid-column:1/-1}
+.cFields input{min-height:44px;font-size:15px}
+.cFields label{margin:0 0 4px;font-size:12px;color:var(--mute)}
+.cHint{font-size:12px;color:var(--mute);margin-top:4px}
+.cHint.ok{color:var(--ok)}.cHint.bad{color:var(--bad)}
+.cOps{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.cOps button,.cAdd,.upl{min-height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--line2);background:var(--bg);color:var(--ink2);font:600 13px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.cOps button:hover,.cAdd:hover,.upl:hover{border-color:var(--brand);color:var(--brandInk)}
+.cOps .show{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute);margin:0;justify-content:center}
+.cOps .show input{width:18px;height:18px;min-height:0;-webkit-appearance:auto;appearance:auto;accent-color:var(--brand)}
+.cAdd{margin-top:10px}
+.linkRow{display:flex;gap:8px}.linkRow input{flex:1}
+.saveBar{position:sticky;bottom:12px;z-index:10;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--ink);color:#fff;border-radius:14px;padding:12px 14px 12px 18px;box-shadow:var(--shadowLg);margin-top:8px}
+.saveBar .btn{min-height:42px}
+.saveBar .btn.sec2{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
+@media (max-width:640px){.cFields{grid-template-columns:minmax(0,1fr)}.cRow{grid-template-columns:minmax(0,1fr)}.cOps{flex-direction:row;flex-wrap:wrap}.saveBar{padding:10px 10px 10px 14px;font-size:14px}.saveBar .btn.sec2{display:none}}
 @media (max-width:860px){.kpiRow{grid-template-columns:repeat(2,minmax(0,1fr))}.who{display:none}}
 @media (max-width:560px){.tools .lbl{display:none}.bar input,.bar select{max-width:none}.item{padding:16px}}
 </style>
@@ -114,11 +137,13 @@ details.more summary::after{display:none}
       <button type="button" data-t="wds" class="on">Withdrawals <i id="c_wds"></i></button>
       <button type="button" data-t="apps">Applications <i id="c_apps"></i></button>
       <button type="button" data-t="ambs">Ambassadors <i id="c_ambs"></i></button>
+      <button type="button" data-t="content">Content</button>
     </div>
     <input id="q" type="search" placeholder="Search name, code, phone, ref" aria-label="Search">
     <select id="f" aria-label="Filter by status"></select>
   </div>
   <div class="items" id="list"></div>
+  <input type="file" id="uplFile" hidden>
   <p class="small muted" style="margin-top:20px">Prefer the spreadsheet? <a id="sheetLink" href="#" target="_blank" rel="noopener">Open the Google Sheet</a>. Changes made there send the same emails.</p>
 </main>
 
@@ -186,17 +211,19 @@ async function load(first) {
   finally { btn.disabled = false; }
 }
 $("#refresh").addEventListener("click", () => load());
-setInterval(() => { if (token && DATA && document.visibilityState === "visible" && !$("#dlg").classList.contains("on")) load(); }, 60000);
+setInterval(() => { if (token && DATA && tab !== "content" && document.visibilityState === "visible" && !$("#dlg").classList.contains("on")) load(); }, 60000);
 
 const FILTERS = {
   wds: [["Pending", "Waiting to be paid"], ["Paid", "Paid"], ["Rejected", "Rejected"], ["", "All"]],
-  apps: [["open", "Needs action"], ["New", "New"], ["Account created", "Ready to upgrade"], ["Upgraded", "Approved"], ["Declined", "Declined"], ["", "All"]],
+  apps: [["open", "Needs action"], ["New", "To review"], ["Approved", "Waiting for Hub account"], ["Account created", "Ready to upgrade"], ["Upgraded", "Ambassadors"], ["Declined", "Declined"], ["", "All"]],
   ambs: [["Yes", "Active"], ["No", "Inactive"], ["", "All"]]
 };
 function setTab(t) {
   tab = t;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
-  $("#f").innerHTML = FILTERS[t].map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  const isContent = t === "content";
+  $("#q").hidden = $("#f").hidden = isContent;
+  if (!isContent) $("#f").innerHTML = FILTERS[t].map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
   render();
 }
 $("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-t]"); if (b) setTab(b.dataset.t); });
@@ -214,7 +241,7 @@ function render() {
 
   $("#kpis").innerHTML = [
     ["Withdrawals waiting", pending.length + (pending.length ? ` · ${kw(pending.reduce((t, w) => t + Number(w["Amount (K)"] || 0), 0))}` : ""), pending.length ? "m" : ""],
-    ["Ready to upgrade", toUpgrade, ""], ["New applications", fresh, ""], ["Paid this month", kw(paidMonth), ""]
+    ["Applications to review", fresh, ""], ["Ready to upgrade", toUpgrade, ""], ["Paid this month", kw(paidMonth), ""]
   ].map(([l, v, c]) => `<div class="k"><span>${esc(l)}</span><b class="${c}">${esc(v)}</b></div>`).join("");
 
   const ban = $("#banner");
@@ -226,6 +253,7 @@ function render() {
 
   $("#c_wds").textContent = pending.length || ""; $("#c_apps").textContent = (fresh + toUpgrade) || ""; $("#c_ambs").textContent = ambs.length || "";
 
+  if (tab === "content") { renderContent(); return; }
   const q = $("#q").value.trim().toLowerCase(), f = $("#f").value;
   const match = o => !q || Object.values(o).join(" ").toLowerCase().includes(q);
   let html = "";
@@ -250,10 +278,11 @@ function render() {
     }).join("");
   }
   if (tab === "apps") {
-    const rows = apps.filter(a => (f === "open" ? (a.Status === "New" || a.Status === "Account created") : (!f || a.Status === f)) && match(a));
+    const rows = apps.filter(a => (f === "open" ? (a.Status === "New" || a.Status === "Account created") : (!f || a.Status === f)) && match(a))
+      .sort((a, b) => ["Account created", "New", "Approved"].includes(b.Status) - ["Account created", "New", "Approved"].includes(a.Status));
     html = rows.map(a => `<article class="item">
       <div class="iHead"><div><h3>${esc(a["Full name"])}</h3><p>${esc(a.Institution)} · ${esc(a.Town)}, ${esc(a.Province)} · applied ${fmtDate(a.Submitted)}</p></div>
-        <span class="badge b-${esc(String(a.Status).split(" ")[0])}">${a.Status === "Account created" ? "Ready to upgrade" : esc(a.Status)}</span></div>
+        <span class="badge b-${esc(String(a.Status).split(" ")[0])}">${({ "New": "To review", "Approved": "Waiting for Hub account", "Account created": "Ready to upgrade", "Upgraded": "Ambassador" })[a.Status] || esc(a.Status)}</span></div>
       <div class="facts2">
         <div><span>Email</span><b>${esc(a.Email)}</b></div><div><span>WhatsApp</span><b>${esc(a.Phone)}</b></div>
         <div><span>Hub account</span><b>${esc(a["Hub account email"] || "Not confirmed yet")}</b></div>
@@ -267,8 +296,14 @@ function render() {
         <div style="grid-column:1/-1"><span>Why they applied</span><b>${esc(a.Why)}</b></div>
         ${a["Notes from ambassador"] ? `<div style="grid-column:1/-1"><span>Their note</span><b>${esc(a["Notes from ambassador"])}</b></div>` : ""}
       </div></details>
-      ${a.Status === "New" || a.Status === "Account created" ? `<div class="acts">
-        <button class="btn pri" type="button" data-act="approve" data-ref="${esc(a.Ref)}">${a.Status === "New" ? "Approve anyway" : "Approve and send code"}</button>
+      ${a.Status === "New" ? `<div class="acts">
+        <button class="btn pri" type="button" data-act="approve" data-ref="${esc(a.Ref)}">Approve</button>
+        <button class="btn danger" type="button" data-act="decline" data-ref="${esc(a.Ref)}">Decline</button></div>` : ""}
+      ${a.Status === "Approved" ? `<div class="acts">
+        <button class="btn sec2" type="button" data-act="resend" data-ref="${esc(a.Ref)}">Resend Hub sign-up link</button>
+        <button class="btn danger" type="button" data-act="decline" data-ref="${esc(a.Ref)}">Decline</button></div>` : ""}
+      ${a.Status === "Account created" ? `<div class="acts">
+        <button class="btn pri" type="button" data-act="upgrade" data-ref="${esc(a.Ref)}">Upgrade and send code</button>
         <button class="btn danger" type="button" data-act="decline" data-ref="${esc(a.Ref)}">Decline</button></div>` : ""}
     </article>`).join("");
   }
@@ -304,7 +339,11 @@ function openDialog(act, ref) {
     reject: { title: "Reject this withdrawal", ok: "Reject", danger: true, body: `
       <p class="muted">${esc(w?.Name)} asked for ${kw(w?.["Amount (K)"])}. They'll be emailed the reason.</p>
       <label for="d_reason">Reason <span class="req">*</span></label><textarea id="d_reason" name="reason" required placeholder="e.g. Your validated balance is K180. Please request K180 or less."></textarea>` },
-    approve: { title: `Approve ${esc(a?.["Full name"])}`, ok: "Approve and send welcome email", body: `
+    approve: { title: `Approve ${esc(a?.["Full name"])}?`, ok: "Approve and send Hub link", body: `
+      <p class="muted">${esc(a?.["Full name"])} will be emailed the Study Hub sign-up link and a Done button. Once they've created their account, you'll get an "Upgrade needed" email.</p>` },
+    resend: { title: "Resend the Hub sign-up link?", ok: "Resend", body: `
+      <p class="muted">${esc(a?.["Full name"])} (${esc(a?.Email)}) will get the approval email again, with the Study Hub link and the Done button.</p>` },
+    upgrade: { title: `Upgrade ${esc(a?.["Full name"])}`, ok: "Upgrade and send welcome email", body: `
       <p class="muted">Hub account: <b>${esc(a?.["Hub account email"] || a?.Email)}</b></p>
       <label for="d_code">Ambassador code <span class="req">*</span></label><input id="d_code" name="code" required placeholder="e.g. TSH-MWAPE" autocapitalize="characters" spellcheck="false">
       <label class="check"><input type="checkbox" name="hubDone" required><span>I've upgraded their account to Ambassador on the <a class="hubLink" href="${hub}" target="_blank" rel="noopener">Hub admin ↗</a></span></label>` },
@@ -322,7 +361,7 @@ function openDialog(act, ref) {
     try {
       const out = await api({ action: act, ref, ...d, hubMarked: !!d.hubMarked });
       if (!out.ok) { msg.className = "msg err"; msg.textContent = out.error || "That didn't work."; return; }
-      closeDialog(); toast({ paid: "Marked paid. The ambassador has been emailed.", reject: "Rejected. The ambassador has been told.", approve: "Approved. Welcome email sent.", decline: "Declined. They've been told." }[act]);
+      closeDialog(); toast({ paid: "Marked paid. The ambassador has been emailed.", reject: "Rejected. The ambassador has been told.", approve: "Approved. Hub sign-up link sent.", resend: "Hub sign-up link sent again.", upgrade: "Upgraded. Welcome email sent.", decline: "Declined. They've been told." }[act]);
       await load();
     } catch (err) { msg.className = "msg err"; msg.textContent = "Couldn't reach the server. Try again."; }
     finally { btn.disabled = false; btn.textContent = T.ok; }
@@ -334,12 +373,87 @@ const closeDialog = () => $("#dlg").classList.remove("on");
 $("#dlg").addEventListener("click", e => { if (e.target.id === "dlg" || e.target.closest("[data-close]")) closeDialog(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDialog(); });
 
+/* ---------- content editor ---------- */
+let CONTENT = null, dirty = false;
+const blank = { videos: { title: "", text: "", link: "", visible: true }, resources: { title: "", text: "", link: "", type: "", visible: true }, lines: { title: "", visible: true } };
+const ytId = u => { const m = String(u || "").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/); return m ? m[1] : ""; };
+const setDirty = v => { dirty = v; const s = $("#saveState"); if (s) s.textContent = v ? "You have unsaved changes" : "All changes saved"; };
+function renderContent() {
+  if (!CONTENT || !dirty) CONTENT = JSON.parse(JSON.stringify(DATA.content || { videos: [], resources: [], lines: [] }));
+  const ops = (k, i, it) => `<div class="cOps">
+      <label class="show"><input type="checkbox" data-k="${k}" data-i="${i}" data-f="visible" ${it.visible !== false ? "checked" : ""}>Show</label>
+      <button type="button" data-op="up" data-k="${k}" data-i="${i}" aria-label="Move up">↑</button>
+      <button type="button" data-op="down" data-k="${k}" data-i="${i}" aria-label="Move down">↓</button>
+      <button type="button" data-op="del" data-k="${k}" data-i="${i}" aria-label="Remove">Remove</button></div>`;
+  const inp = (k, i, f, v, ph, cls = "") => `<div class="${cls}"><label>${ph}</label><input data-k="${k}" data-i="${i}" data-f="${f}" value="${esc(v)}"></div>`;
+  const vids = CONTENT.videos.map((v, i) => {
+    const id = ytId(v.link), hint = !v.link ? `<div class="cHint">Upload the video to YouTube as Unlisted, then paste its link.</div>` : id ? `<div class="cHint ok">YouTube video found (${esc(id)})</div>` : `<div class="cHint bad">That doesn't look like a YouTube link.</div>`;
+    return `<div class="cRow"><div class="cFields">${inp("videos", i, "title", v.title, "Title")}${inp("videos", i, "text", v.text, "Short description")}
+      <div class="wide">${inp("videos", i, "link", v.link, "YouTube link")}${hint}</div></div>${ops("videos", i, v)}</div>`;
+  }).join("");
+  const res = CONTENT.resources.map((r, i) => `<div class="cRow"><div class="cFields">${inp("resources", i, "title", r.title, "Title")}${inp("resources", i, "text", r.text, "Short description")}
+      <div class="wide"><label>Link (Drive, website, or upload a file)</label><div class="linkRow"><input data-k="resources" data-i="${i}" data-f="link" value="${esc(r.link)}" placeholder="https://"><button type="button" class="upl" data-op="upload" data-k="resources" data-i="${i}">Upload file</button></div>
+      ${!r.link ? `<div class="cHint bad">No link yet: this resource won't open until you add one.</div>` : ""}</div>
+      ${inp("resources", i, "type", r.type, "Label (PDF, PNG, ZIP…)")}</div>${ops("resources", i, r)}</div>`).join("");
+  const lines = CONTENT.lines.map((l, i) => `<div class="cRow"><div class="cFields">${inp("lines", i, "title", l.title, "Line ambassadors can copy", "wide")}</div>${ops("lines", i, l)}</div>`).join("");
+  $("#list").innerHTML = `
+    <section class="cSec"><h2>Training videos</h2><p>Shown in the Training section of the site. Ambassadors tap to play.</p>${vids || `<p class="muted">No videos yet.</p>`}<button type="button" class="cAdd" data-op="add" data-k="videos">+ Add video</button></section>
+    <section class="cSec"><h2>Resources</h2><p>Flyers, guides and images to download. Uploads are saved to Drive › TSH RESOURCES › Ambassador Hub uploads.</p>${res || `<p class="muted">No resources yet.</p>`}<button type="button" class="cAdd" data-op="add" data-k="resources">+ Add resource</button></section>
+    <section class="cSec"><h2>Approved lines</h2><p>Ready-to-copy wording, including the disclosure line.</p>${lines || `<p class="muted">No lines yet.</p>`}<button type="button" class="cAdd" data-op="add" data-k="lines">+ Add line</button></section>
+    <div class="saveBar"><span id="saveState">${dirty ? "You have unsaved changes" : "All changes saved"}</span>
+      <span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sec2" href="index.html#training" target="_blank" rel="noopener">View site</a><button class="btn pri" type="button" id="saveContent">Save changes</button></span></div>`;
+}
+$("#list").addEventListener("input", e => {
+  const el = e.target.closest("[data-k][data-f]"); if (!el || tab !== "content") return;
+  const it = CONTENT[el.dataset.k][+el.dataset.i];
+  it[el.dataset.f] = el.type === "checkbox" ? el.checked : el.value;
+  setDirty(true);
+  if (el.dataset.f === "link" && el.dataset.k === "videos") { const pos = el.selectionStart; renderContent(); const again = $(`[data-k="videos"][data-i="${el.dataset.i}"][data-f="link"]`); again.focus(); again.setSelectionRange(pos, pos); }
+});
+let uploadTarget = null;
+$("#list").addEventListener("click", async e => {
+  if (tab !== "content") return;
+  if (e.target.id === "saveContent") return saveContentNow(e.target);
+  const b = e.target.closest("[data-op]"); if (!b) return;
+  const k = b.dataset.k, i = +b.dataset.i, list = CONTENT[k];
+  if (b.dataset.op === "add") list.push({ ...blank[k] });
+  if (b.dataset.op === "del") list.splice(i, 1);
+  if (b.dataset.op === "up" && i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]];
+  if (b.dataset.op === "down" && i < list.length - 1) [list[i + 1], list[i]] = [list[i], list[i + 1]];
+  if (b.dataset.op === "upload") { uploadTarget = i; $("#uplFile").value = ""; $("#uplFile").click(); return; }
+  setDirty(true); renderContent();
+});
+$("#uplFile").addEventListener("change", async () => {
+  const file = $("#uplFile").files[0]; if (!file || uploadTarget == null) return;
+  if (file.size > 15 * 1024 * 1024) return toast("Files must be under 15 MB.");
+  toast("Uploading " + file.name + "…");
+  const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(file); });
+  try {
+    const out = await api({ action: "upload", name: file.name, mime: file.type, data });
+    if (!out.ok) return toast(out.error || "Upload failed.");
+    const it = CONTENT.resources[uploadTarget];
+    it.link = out.link; if (!it.type) it.type = out.type; if (!it.title) it.title = file.name.replace(/\.[^.]+$/, "");
+    setDirty(true); renderContent(); toast("Uploaded. Remember to save changes.");
+  } catch (err) { toast("Upload failed. Check your connection."); }
+});
+async function saveContentNow(btn) {
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const out = await api({ action: "saveContent", content: CONTENT });
+    if (!out.ok) return toast(out.error || "Couldn't save.");
+    DATA.content = out.content; setDirty(false); renderContent(); toast("Saved. The site will show the changes within 5 minutes.");
+  } catch (err) { toast("Couldn't save. Check your connection."); }
+  finally { const b = $("#saveContent"); if (b) { b.disabled = false; b.textContent = "Save changes"; } }
+}
+addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
 /* ---------- preview data (only when no endpoint is set) ---------- */
 function fakeApi(b) {
   const day = n => new Date(Date.now() + n * 864e5).toISOString();
   fakeApi.db ||= {
     apps: [
       { Ref: "APP-261209-K3X9", Submitted: day(0), Status: "Account created", "Full name": "Mwape Banda", Email: "mwape@example.com", Phone: "260971234567", Institution: "UNZA", Town: "Lusaka", Province: "Lusaka", Channels: "WhatsApp, Campus / class", Why: "I tutor first-years and they need structured revision.", Network: "Airtel Money", "Mobile money no.": "260971234567", "Name on mobile money": "Mwape Banda", "Hub account email": "mwape@example.com", "Name on Hub account": "Mwape Banda", "Account confirmed on": day(0) },
+      { Ref: "APP-261209-W8RT", Submitted: day(-0.5), Status: "Approved", "Full name": "Bwalya Zulu", Email: "bwalya@example.com", Phone: "260977000111", Institution: "Mulungushi", Town: "Kabwe", Province: "Central", Channels: "WhatsApp", Why: "Student union rep.", Network: "Airtel Money", "Mobile money no.": "260977000111", "Name on mobile money": "Bwalya Zulu" },
       { Ref: "APP-261208-P7QD", Submitted: day(-1), Status: "New", "Full name": "Chanda Phiri", Email: "chanda@example.com", Phone: "260961112233", Institution: "CBU", Town: "Kitwe", Province: "Copperbelt", Channels: "TikTok", Why: "I have 4,000 followers studying engineering.", Network: "MTN MoMo", "Mobile money no.": "260961112233", "Name on mobile money": "Chanda Phiri" },
       { Ref: "APP-261201-ZZ12", Submitted: day(-8), Status: "Upgraded", "Full name": "Natasha Mulenga", Email: "natasha@example.com", Phone: "260955554444", Institution: "Evelyn Hone", Town: "Lusaka", Province: "Lusaka", Why: "Class rep.", Network: "Zamtel Kwacha", "Mobile money no.": "260955554444", "Name on mobile money": "Natasha Mulenga", "Hub account email": "natasha@example.com", "Ambassador code": "TSH-NATASHA", "Upgraded on": day(-6) }
     ],
@@ -347,6 +461,9 @@ function fakeApi(b) {
       { Ref: "WD-261208-A1B2", Requested: day(-1.2), Type: "On request", Status: "Pending", Code: "TSH-NATASHA", Name: "Natasha Mulenga", Email: "natasha@example.com", "Amount (K)": 250, Network: "Zamtel Kwacha", "Mobile money no.": "260955554444", "Name on mobile money": "Natasha Mulenga", "Due by": day(-0.2) },
       { Ref: "WD-261202-C3D4", Requested: day(-7), Type: "On request", Status: "Paid", Code: "TSH-NATASHA", Name: "Natasha Mulenga", Email: "natasha@example.com", "Amount (K)": 120, Network: "Zamtel Kwacha", "Mobile money no.": "260955554444", "Name on mobile money": "Natasha Mulenga", "Due by": day(-6), "Paid on": day(-6.5), "Payment ref": "ZM1202.889", "Handled by": "cathymud22@gmail.com", "Marked paid on Hub": "Yes" }
     ],
+    content: { videos: [{ title: "TSH Student Experience", text: "The Study Hub, what students see, and what you're promoting.", link: "", visible: true }, { title: "Ambassador Account Setup", text: "Your dashboard, customising your code and tracking referrals.", link: "https://youtu.be/dQw4w9WgXcQ", visible: true }],
+      resources: [{ title: "Terms and Conditions", text: "Printable ambassador agreement", link: "", type: "PDF", visible: true }, { title: "WhatsApp status images", text: "Images ready to post", link: "https://drive.google.com/file/d/example/view", type: "ZIP", visible: true }],
+      lines: [{ title: "I am a TSH Ambassador and may earn when students use my code.", visible: true }, { title: "Use my TSH Ambassador code [CODE] to get a discount.", visible: true }] },
     ambs: [{ Code: "TSH-NATASHA", "Full name": "Natasha Mulenga", Phone: "260955554444", Email: "natasha@example.com", "Hub account email": "natasha@example.com", Network: "Zamtel Kwacha", "Mobile money no.": "260955554444", "Name on mobile money": "Natasha Mulenga", Active: "Yes", Joined: day(-6) }]
   };
   const db = fakeApi.db;
@@ -355,7 +472,11 @@ function fakeApi(b) {
   const w = db.wds.find(x => x.Ref === b.ref), a = db.apps.find(x => x.Ref === b.ref);
   if (b.action === "paid") Object.assign(w, { Status: "Paid", "Paid on": day(0), "Payment ref": b.payRef, "Marked paid on Hub": "Yes", "Handled by": "preview" });
   if (b.action === "reject") Object.assign(w, { Status: "Rejected", "Reason (if rejected)": b.reason, "Handled by": "preview" });
-  if (b.action === "approve") { Object.assign(a, { Status: "Upgraded", "Ambassador code": b.code.toUpperCase(), "Upgraded on": day(0) }); db.ambs.push({ Code: b.code.toUpperCase(), "Full name": a["Full name"], Phone: a.Phone, Email: a.Email, "Hub account email": a["Hub account email"] || a.Email, Network: a.Network, "Mobile money no.": a["Mobile money no."], "Name on mobile money": a["Name on mobile money"], Active: "Yes", Joined: day(0) }); }
+  if (b.action === "approve") a.Status = "Approved";
+  if (b.action === "resend") return { ok: true };
+  if (b.action === "saveContent") { db.content = JSON.parse(JSON.stringify(b.content)); return { ok: true, content: db.content }; }
+  if (b.action === "upload") return { ok: true, link: "https://drive.google.com/file/d/preview-upload/view", type: (b.name.split(".").pop() || "").toUpperCase().slice(0, 4) };
+  if (b.action === "upgrade") { Object.assign(a, { Status: "Upgraded", "Ambassador code": b.code.toUpperCase(), "Upgraded on": day(0) }); db.ambs.push({ Code: b.code.toUpperCase(), "Full name": a["Full name"], Phone: a.Phone, Email: a.Email, "Hub account email": a["Hub account email"] || a.Email, Network: a.Network, "Mobile money no.": a["Mobile money no."], "Name on mobile money": a["Name on mobile money"], Active: "Yes", Joined: day(0) }); }
   if (b.action === "decline") a.Status = "Declined";
   return { ok: true };
 }

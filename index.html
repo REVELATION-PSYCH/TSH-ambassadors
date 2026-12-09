@@ -125,13 +125,13 @@
     <div class="head rv">
       <span class="eyebrow">How to join</span>
       <h2>Six simple steps</h2>
-      <p class="lead">Apply here, then we'll guide you by email the rest of the way.</p>
+      <p class="lead">Apply here, and we'll guide you by email the rest of the way.</p>
     </div>
     <ol class="steps">
       <li class="rv"><h3>Read the Terms</h3><p>Know the dos and don'ts, payout rules and promotion guidelines. <a href="terms.html">Ambassador Terms</a></p></li>
-      <li class="rv"><h3>Apply here</h3><p>Fill in the <a href="#apply">application form</a>. You'll get an email from us straight away.</p></li>
-      <li class="rv"><h3>Create your free Hub account</h3><p>Use the link in the email to sign up on the Study Hub as a <b>normal student</b>. Already have an account? Keep it.</p></li>
-      <li class="rv"><h3>Tap "Done" in the email</h3><p>Confirm the email and name on your Hub account. It takes 30 seconds.</p></li>
+      <li class="rv"><h3>Apply here</h3><p>Fill in the <a href="#apply">application form</a>. The TSH team reviews every application.</p></li>
+      <li class="rv"><h3>Get approved</h3><p>If you're approved, we'll email you a link to create your free Study Hub account.</p></li>
+      <li class="rv"><h3>Create your Hub account, tap "Done"</h3><p>Sign up as a <b>normal student</b>, then tap <b>Done</b> in the email to confirm. Already have an account? Keep it.</p></li>
       <li class="rv"><h3>We upgrade your account</h3><p>The TSH team upgrades it to an <b>Ambassador account</b> and emails you your code.</p></li>
       <li class="rv"><h3>Learn, share and earn</h3><p>Watch the two lessons under <b>Ambassadors</b> on your dashboard, then share your code and track every referral.</p></li>
     </ol>
@@ -196,7 +196,7 @@
     <div class="side rv">
       <span class="eyebrow">Step 2</span>
       <h2>Ambassador application</h2>
-      <p class="lead">Takes about 3 minutes. As soon as you submit, we'll email you a link to create your free Study Hub account.</p>
+      <p class="lead">Takes about 3 minutes. We'll review it and email you. If you're approved, that email has the link to create your free Study Hub account.</p>
       <div class="note"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M3 5.5l7 5 7-5"/></svg><span>Use an email you check often. Your next steps arrive there, so check spam if you don't see it.</span></div>
       <div class="note"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2l6 3v5c0 4-2.7 6.7-6 8-3.3-1.3-6-4-6-8V5z"/></svg><span>Payouts only ever go to the mobile money number you give us here.</span></div>
     </div>
@@ -299,30 +299,29 @@
 <script>
 {
 /* ============ EDIT THIS SECTION ============ */
+/* Videos, resources and approved lines are edited in the admin dashboard (Content tab).
+   The lists below are only the fallback shown before the backend is connected. */
 const CONFIG = {
   endpoint: (window.TSH_CONFIG || {}).endpoint || "",   // set in assets/config.js
   contact: (window.TSH_CONFIG || {}).contact || { whatsapp: "", email: "" },
-  videos: [       // YouTube: upload as Unlisted, paste the ID (after v= in the link)
-    { id: "", title: "TSH Student Experience", text: "The Study Hub, what students see, and what you're promoting." },
-    { id: "", title: "Ambassador Account Setup", text: "Your dashboard, customising your code and tracking referrals." }
+  videos: [
+    { title: "TSH Student Experience", text: "The Study Hub, what students see, and what you're promoting.", link: "" },
+    { title: "Ambassador Account Setup", text: "Your dashboard, customising your code and tracking referrals.", link: "" }
   ],
-  resources: [    // files go in /resources (or Cloudflare R2 later)
-    { type: "PDF", title: "Terms and Conditions", note: "Printable ambassador agreement", href: "resources/tsh-ambassador-terms.pdf" },
-    { type: "PDF", title: "What TSH offers", note: "Videos, practice, quizzes, solutions", href: "resources/tsh-offer-sheet.pdf" },
-    { type: "ZIP", title: "WhatsApp status images", note: "Images ready to post", href: "resources/whatsapp-status-pack.zip" },
-    { type: "PNG", title: "Printable flyer", note: "A5, print or share", href: "resources/tsh-flyer-a5.png" }
-  ],
+  resources: [],
   lines: [
-    "I am a TSH Ambassador and may earn when students use my code.",
-    "Use my TSH Ambassador code [CODE] to get a discount.",
-    "Study with direction. Practise with purpose. Prepare with confidence.",
-    "Creating a TSH account is free, and selected topics are free to try."
+    { title: "I am a TSH Ambassador and may earn when students use my code." },
+    { title: "Use my TSH Ambassador code [CODE] to get a discount." },
+    { title: "Study with direction. Practise with purpose. Prepare with confidence." },
+    { title: "Creating a TSH account is free, and selected topics are free to try." }
   ]
 };
 /* =========================================== */
 
 const $ = s => document.querySelector(s);
-const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ytId = u => { const m = String(u || "").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/); return m ? m[1] : ""; };
+const safeLink = u => /^https:\/\//i.test(String(u || "")) ? u : "";
 
 $("#contactLine").textContent = `Questions? WhatsApp ${CONFIG.contact.whatsapp} or email ${CONFIG.contact.email}`;
 ["Central","Copperbelt","Eastern","Luapula","Lusaka","Muchinga","Northern","North-Western","Southern","Western"]
@@ -331,35 +330,43 @@ $("#contactLine").textContent = `Questions? WhatsApp ${CONFIG.contact.whatsapp} 
   .forEach(c => $("#channels").insertAdjacentHTML("beforeend", `<label><input type="checkbox" name="channels" value="${c}">${c}</label>`));
 $("#channels").addEventListener("change", e => e.target.closest("label")?.classList.toggle("on", e.target.checked));
 
-$("#videos").innerHTML = CONFIG.videos.map((v, i) => `
-  <div class="vid rv">
-    <button type="button" data-i="${i}" aria-label="Play: ${esc(v.title)}">${v.id ? `<img src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy">` : ""}</button>
-    <div class="cap"><h3>Lesson ${i + 1}: ${esc(v.title)}</h3><p>${esc(v.text)}</p></div>
-  </div>`).join("");
+let VIDEOS = CONFIG.videos, LINES = CONFIG.lines;
+function renderContent(c, live) {
+  const cls = live ? "rv in" : "rv";
+  VIDEOS = c.videos || [];
+  $("#videos").innerHTML = VIDEOS.map((v, i) => { const id = ytId(v.link); return `
+    <div class="vid ${cls}">
+      <button type="button" data-i="${i}" aria-label="Play: ${esc(v.title)}">${id ? `<img src="https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg" alt="" loading="lazy">` : ""}</button>
+      <div class="cap"><h3>Lesson ${i + 1}: ${esc(v.title)}</h3><p>${esc(v.text)}</p></div>
+    </div>`; }).join("") || `<p class="muted">Training videos are coming soon.</p>`;
+  const res = (c.resources || []).filter(r => safeLink(r.link));
+  $("#resList").innerHTML = res.map(r => `
+    <a class="res ${cls}" href="${esc(r.link)}" target="_blank" rel="noopener">
+      <span class="ft">${esc(r.type || "LINK")}</span><span><strong>${esc(r.title)}</strong><small>${esc(r.text)}</small></span>
+      <svg class="arr" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 3v10M5 9l5 5 5-5M4 17h12"/></svg>
+    </a>`).join("") || `<p class="muted">Flyers and images are coming soon.</p>`;
+  LINES = c.lines || [];
+  $("#lines").innerHTML = LINES.map((l, i) => `<div class="line"><span>${esc(l.title)}</span><button type="button" class="copy" data-i="${i}">Copy</button></div>`).join("");
+}
+renderContent(CONFIG);
+if (CONFIG.endpoint) fetch(CONFIG.endpoint + "?action=content").then(r => r.json()).then(c => { if (c && c.ok) renderContent(c, true); }).catch(() => {});
+
 $("#videos").addEventListener("click", e => {
   const b = e.target.closest("button[data-i]"); if (!b) return;
-  const v = CONFIG.videos[b.dataset.i];
-  if (!v.id) { b.insertAdjacentHTML("afterend", `<p class="cap hint">Watch this lesson on your Hub dashboard under Ambassadors.</p>`); b.disabled = true; return; }
-  b.outerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.id)}?autoplay=1&rel=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+  const v = VIDEOS[b.dataset.i], id = ytId(v && v.link);
+  if (!id) { b.insertAdjacentHTML("afterend", `<p class="cap hint">Watch this lesson on your Hub dashboard under Ambassadors.</p>`); b.disabled = true; return; }
+  b.outerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?autoplay=1&rel=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
 });
-
-$("#resList").innerHTML = CONFIG.resources.map(r => `
-  <a class="res rv" href="${esc(r.href)}" target="_blank" rel="noopener">
-    <span class="ft">${esc(r.type)}</span><span><strong>${esc(r.title)}</strong><small>${esc(r.note)}</small></span>
-    <svg class="arr" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 3v10M5 9l5 5 5-5M4 17h12"/></svg>
-  </a>`).join("");
-
-$("#lines").innerHTML = CONFIG.lines.map((l, i) => `<div class="line"><span>${esc(l)}</span><button type="button" class="copy" data-i="${i}">Copy</button></div>`).join("");
 $("#lines").addEventListener("click", async e => {
   const b = e.target.closest(".copy"); if (!b) return;
-  try { await navigator.clipboard.writeText(CONFIG.lines[b.dataset.i]); b.textContent = "Copied"; }
+  try { await navigator.clipboard.writeText(LINES[b.dataset.i].title); b.textContent = "Copied"; }
   catch { b.textContent = "Select and copy"; }
   setTimeout(() => b.textContent = "Copy", 1800);
 });
 
 const FAQ = [
   ["Does it cost anything to join?", "No. Creating a Hub account is free, and so is joining the program."],
-  ["I applied. What happens next?", "Check your email. Create a free student account on the Study Hub using the link, then tap Done in the email. We'll upgrade your account to Ambassador and email you."],
+  ["I applied. What happens next?", "We review your application and email you. If you're approved, the email has a link to create a free Study Hub account. Sign up as a normal student, tap Done in the email, and we'll upgrade your account to Ambassador."],
   ["How much can I earn?", "It depends on how many new students you help get started. Some ambassadors have already earned up to K1,000."],
   ["Where do I see my referrals and earnings?", "On your ambassador dashboard on the Hub."],
   ["When can I withdraw a commission?", "14 days after the student's payment, as long as there's no issue with the referral. You need at least K100."],
@@ -429,7 +436,7 @@ $("#applyForm").addEventListener("submit", e => {
   if (!f.agree.checked) return show(f, false, "Please confirm you accept the Terms and Conditions.");
   d.phone = normPhone(d.phone); d.mmNumber = normPhone(d.mmNumber);
   d.payoutMethod = "Mobile money"; d.type = "application";
-  send(f, d, "Application received (ref {ref}). Check your email now: we've sent the link to create your free Study Hub account.");
+  send(f, d, "Application received (ref {ref}). We'll review it and email you. If you're approved, you'll get a link to create your free Study Hub account.");
 });
 
 $("#withdrawForm").addEventListener("submit", e => {

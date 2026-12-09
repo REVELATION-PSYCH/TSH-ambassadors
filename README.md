@@ -28,11 +28,13 @@ It's a static site (plain HTML, CSS and JavaScript, no build step) with a Google
 
 ## The flow
 
-1. An ambassador applies on the site. The application is saved to the Sheet, and an email goes to Lusa and Isaac, copying Cathy and Revelation.
-2. The applicant gets a branded email with a link to create a normal Study Hub account and a **Done** button.
+1. An ambassador applies on the site. The application is saved to the Sheet, and an email goes to Lusa and Isaac, copying Cathy and Revelation, asking them to review it. The applicant is told it's being reviewed.
+2. The team taps **Approve** on the admin dashboard (or sets Status to **Approved** in the Sheet). The applicant gets the approval email with a link to create a normal Study Hub account and a **Done** button.
 3. **Done** opens `done.html`, where they confirm their Hub account. The team is emailed "Upgrade needed".
-4. The team upgrades the account on the Hub, types the ambassador code in the Sheet and sets Status to **Upgraded**. The ambassador gets a welcome email and can now request withdrawals, and the team gets an "Approved, account ready" email.
-5. Withdrawal requests go to Cathy (cc Revelation). The ambassador is told they'll hear back within 1 business day. When Cathy sets Status to **Paid** or **Rejected**, the ambassador and the team are emailed.
+4. The team upgrades the account on the Hub admin, then taps **Upgrade** on the dashboard and enters the ambassador code (or types the code in the Sheet and sets Status to **Upgraded**). The ambassador gets a welcome email and can now request withdrawals, and the team gets an "Account ready" email.
+5. Withdrawal requests go to Cathy (cc Revelation). The ambassador is told they'll hear back within 1 business day. When Cathy marks it **Paid** or **Rejected**, the ambassador and the team are emailed.
+
+Application statuses: New → Approved → Account created → Upgraded (or Declined).
 
 Every email sent is recorded in the Sheet's **Email log** tab.
 
@@ -42,7 +44,8 @@ Every email sent is recorded in the Sheet's **Email log** tab.
 
 - **Who can sign in:** the people listed in `CONFIG.ADMINS` in `Code.gs`.
 - **Set a password** (once per person, in the Apps Script editor): `setAdminPassword('cathymud22@gmail.com', 'a-strong-password')`. Passwords are stored hashed; 5 wrong attempts lock that email out for 15 minutes; sessions last 12 hours.
-- **Hub reminders:** "Mark paid" asks the admin to confirm they've also marked the payout as paid on the Hub admin, and "Approve" asks them to confirm they've upgraded the account there. Each weekday at 8am, Cathy (cc Revelation) gets a list of withdrawals still waiting.
+- **Hub reminders:** "Mark paid" asks the admin to confirm they've also marked the payout as paid on the Hub admin, and "Upgrade" asks them to confirm they've upgraded the account there. Each weekday at 8am, Cathy (cc Revelation) gets a list of withdrawals still waiting.
+- **Content tab:** edit the training videos (paste YouTube links), resources (paste a link or upload a file up to 15 MB; uploads go to Drive › TSH RESOURCES › Ambassador Hub uploads, viewable by anyone with the link) and approved lines. Changes are stored in the Sheet's **Site content** tab and appear on the site within 5 minutes.
 - **Embed it in the Hub admin** (`admin.transcendedstudyhub.com`) with a link, or an iframe:
 
 ```html
