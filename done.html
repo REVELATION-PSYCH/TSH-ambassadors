@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/site.css">
-<script src="assets/config.js"></script>
+<link rel="stylesheet" href="assets/site.css?v=20261209b">
+<script src="assets/config.js?v=20261209b"></script>
 <style>
 .doneMain{min-height:calc(100vh - 68px);display:grid;place-items:start center;padding:clamp(32px,6vw,72px) 0 64px;position:relative;overflow:hidden}
 .doneMain::before{content:"";position:absolute;inset:0;background:radial-gradient(520px 340px at 85% 0%,rgba(139,92,246,.14),transparent 70%),radial-gradient(420px 300px at 0% 100%,rgba(249,115,22,.08),transparent 70%);pointer-events:none}
@@ -102,7 +102,7 @@ f.addEventListener("submit", async e => {
   if (!/^\S+@\S+\.\S+$/.test(d.hubEmail || "")) return show(false, "Please enter the email on your Study Hub account.");
   if (!String(d.hubName || "").trim()) return show(false, "Please enter the name on your Study Hub account.");
   if (!f.verified.checked) return show(false, "Please finish signing up and verifying your email on the Study Hub first.");
-  if (!C.endpoint) return finish(false); // preview only
+  if (!C.endpoint) return show(false, "This page isn't connected yet, so nothing was sent. Please refresh the page and try again.");
   if (!ref || !t) return show(false, "This link is incomplete. Please tap the Done button in your email again.");
   const btn = f.querySelector("button"); btn.disabled = true; const label = btn.textContent; btn.textContent = "Sending…";
   try {
