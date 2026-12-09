@@ -62,7 +62,8 @@ const CONFIG = {
   HUB_ADMIN_URL: 'https://admin.transcendedstudyhub.com/', // where payouts and upgrades are recorded on the Hub
   LOGO_FILE_ID: '1tfOEANP3PKeaNgcB6q3HuUqwxB-SedFD',        // tsh-email-logo.png in TSH RESOURCES
   RESOURCES_PARENT_ID: '1jGUkw7pZ6RVgXByyTU-GOMG4QuV5EAIm', // TSH RESOURCES folder (uploads go in a subfolder)
-  CONTACT_WHATSAPP: '+260 97 000 0000',                     // <- edit
+  CONTACT_WHATSAPP: '+260 97 958 0034',
+  CONTACT_EMAIL: 'support@transcendedstudyhub.com',
   ORG: 'Transcended Study Hub',
   MIN_WITHDRAWAL: 100,
   AUTO_SETTLE: 500,
@@ -435,7 +436,7 @@ function rejectWithdrawal(row, reason, user) {
   const ref = r[0], name = r[5], email = r[7], amount = r[8], why = r[W.REASON - 1];
   if (email) send(email, 'About your withdrawal request', layout({
     title: "We couldn't process your request",
-    body: `<p>We couldn't process your request for <b>K${amount}</b> (ref ${ref}).</p>${why ? infoBox('Reason', esc(why)) : ''}<p>Please check your validated balance on your ambassador dashboard, or reply to this email if you have questions.</p>`
+    body: `<p>We couldn't process your request for <b>K${amount}</b> (ref ${ref}).</p>${why ? infoBox('Reason', esc(why)) : ''}<p>Please check your validated balance on your ambassador dashboard, or email ${CONFIG.CONTACT_EMAIL} if you have questions.</p>`
   }));
   notify('withdrawals', `Rejected: K${amount} withdrawal for ${name}`, {
     title: 'Withdrawal rejected',
@@ -674,7 +675,7 @@ function layout({ title, body, preheader }) {
       <a href="${CONFIG.SITE_URL}" style="color:${BRAND.violet};text-decoration:none">Ambassador Hub</a> &nbsp;·&nbsp;
       <a href="${CONFIG.HUB_URL}" style="color:${BRAND.violet};text-decoration:none">Study Hub</a> &nbsp;·&nbsp;
       <a href="${CONFIG.SITE_URL}/terms.html" style="color:${BRAND.violet};text-decoration:none">Terms</a><br>
-      Questions? Reply to this email or WhatsApp ${esc(CONFIG.CONTACT_WHATSAPP)}<br>© ${new Date().getFullYear()} ${CONFIG.ORG}, Zambia
+      Questions? Email <a href="mailto:${CONFIG.CONTACT_EMAIL}" style="color:${BRAND.violet};text-decoration:none">${CONFIG.CONTACT_EMAIL}</a> or WhatsApp ${esc(CONFIG.CONTACT_WHATSAPP)}<br>© ${new Date().getFullYear()} ${CONFIG.ORG}, Zambia
     </td></tr>
   </table>
 </td></tr></table></body></html>`;
@@ -708,7 +709,7 @@ function send(to, subject, html, cc) {
   let result = 'Sent';
   try {
     const msg = { to, subject, htmlBody: html, body: htmlToText(html), name: 'TSH Ambassadors', inlineImages: { tshlogo: logoBlob() } };
-    if (cc) msg.cc = cc;
+    if (cc) msg.cc = cc; else msg.replyTo = CONFIG.CONTACT_EMAIL; // ambassadors' replies go to support
     MailApp.sendEmail(msg);
   } catch (err) { result = 'Failed: ' + err; console.error('Mail failed to ' + to + ': ' + err); }
   try { const lg = sheet('log'); if (lg) lg.appendRow([new Date(), to, cc || '', subject, result]); } catch (e) {}
