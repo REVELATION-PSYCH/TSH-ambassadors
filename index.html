@@ -323,7 +323,8 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const ytId = u => { const m = String(u || "").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/); return m ? m[1] : ""; };
 const safeLink = u => /^https:\/\//i.test(String(u || "")) ? u : "";
 
-$("#contactLine").textContent = `Questions? WhatsApp ${CONFIG.contact.whatsapp} or email ${CONFIG.contact.email}`;
+{ const wa = String(CONFIG.contact.whatsapp || "").replace(/\D/g, ""), em = CONFIG.contact.email || "";
+  $("#contactLine").innerHTML = `Questions? WhatsApp <a href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${esc(CONFIG.contact.whatsapp)}</a> or email <a href="mailto:${esc(em)}">${esc(em)}</a>`; }
 ["Central","Copperbelt","Eastern","Luapula","Lusaka","Muchinga","Northern","North-Western","Southern","Western"]
   .forEach(p => $("#a_prov").insertAdjacentHTML("beforeend", `<option>${p}</option>`));
 ["WhatsApp","Facebook","TikTok","Instagram","Campus / class","Church / community"]
