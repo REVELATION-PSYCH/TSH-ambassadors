@@ -7,17 +7,18 @@
  *
  * THE FLOW
  *  1. An ambassador applies on the hub site            -> row in "Applications" (Status: New)
- *     - Email to Lusa and Isaac, copying Cathy and Revelation
- *     - The applicant gets a branded reply with a link to create a normal
- *       student account on the Study Hub, and a "Done" button
- *  2. They tap "Done" and confirm their Hub account   -> Status: Account created
+ *     - Email to Lusa and Isaac, copying Cathy and Revelation: "review this application"
+ *     - The applicant is told we've received it and will review it
+ *  2. The team approves it                            -> Status: Approved
+ *     - The applicant gets the Study Hub sign-up link and a "Done" button
+ *  3. They create a normal student account and tap "Done" -> Status: Account created
  *     - Lusa and Isaac (cc Cathy, Revelation) get: "upgrade this account"
- *  3. The team upgrades the account on the Hub, types the ambassador code in the
- *     "Ambassador code" column and sets Status to "Upgraded"
+ *  4. The team upgrades the account on the Hub, enters the ambassador code and sets
+ *     Status to "Upgraded"
  *     - The ambassador gets a welcome email, and is added to the "Ambassadors" sheet
  *       (which is what lets them request withdrawals)
- *     - The team gets an "Approved, account ready" confirmation
- *  4. Withdrawals: request on the hub site -> "Withdrawals" sheet
+ *     - The team gets an "Account ready" confirmation
+ *  5. Withdrawals: request on the hub site -> "Withdrawals" sheet
  *     - Email to Cathy (cc Revelation); the ambassador is told when to expect payment
  *     - Cathy pays, sets Status to Paid (or Rejected) -> ambassador and team are emailed
  *  Every email sent is recorded in the "Email log" sheet.
@@ -28,6 +29,9 @@
  *  Set each admin's password once: in the editor run, for example,
  *    setAdminPassword('cathymud22@gmail.com', 'a-strong-password')
  *  Only emails listed in CONFIG.ADMINS can sign in.
+ *  The Content tab edits the training videos, resources and approved lines shown on the
+ *  public site (stored in the "Site content" sheet; uploads go to Drive > TSH RESOURCES >
+ *  "Ambassador Hub uploads", viewable by anyone with the link).
  *
  * SETUP (about 10 minutes, once)
  *  1. Open the sheet > Extensions > Apps Script. Paste this file into Code.gs. Save.
@@ -57,6 +61,7 @@ const CONFIG = {
   HUB_URL: 'https://transcendedstudyhub.com/',
   HUB_ADMIN_URL: 'https://admin.transcendedstudyhub.com/', // where payouts and upgrades are recorded on the Hub
   LOGO_FILE_ID: '1tfOEANP3PKeaNgcB6q3HuUqwxB-SedFD',        // tsh-email-logo.png in TSH RESOURCES
+  RESOURCES_PARENT_ID: '1jGUkw7pZ6RVgXByyTU-GOMG4QuV5EAIm', // TSH RESOURCES folder (uploads go in a subfolder)
   CONTACT_WHATSAPP: '+260 97 000 0000',                     // <- edit
   ORG: 'Transcended Study Hub',
   MIN_WITHDRAWAL: 100,
@@ -68,8 +73,10 @@ const SHEETS = {
   apps: { name: 'Applications', headers: ['Ref','Submitted','Status','Full name','Email','Phone','Institution','Town','Province','Channels','Why','Network','Mobile money no.','Name on mobile money','Hub account email','Name on Hub account','Account confirmed on','Ambassador code','Upgraded on','Notes from ambassador','Admin notes'] },
   amb:  { name: 'Ambassadors',  headers: ['Code','Full name','Phone','Email','Hub account email','Network','Mobile money no.','Name on mobile money','Active','Joined','Application ref'] },
   wd:   { name: 'Withdrawals',  headers: ['Ref','Requested','Type','Status','Code','Name','Phone','Email','Amount (K)','Network','Mobile money no.','Name on mobile money','Due by','Paid on','Payment ref','Reason (if rejected)','Handled by','Marked paid on Hub'] },
-  log:  { name: 'Email log',    headers: ['Sent','To','Cc','Subject','Result'] }
+  log:  { name: 'Email log',    headers: ['Sent','To','Cc','Subject','Result'] },
+  content: { name: 'Site content', headers: ['Kind','Title','Description','Link','Type','Visible'] }
 };
+const STATUS = { NEW: 'New', APPROVED: 'Approved', ACCOUNT: 'Account created', UPGRADED: 'Upgraded', DECLINED: 'Declined' };
 // Applications column numbers (1-based)
 const A = { REF:1, DATE:2, STATUS:3, NAME:4, EMAIL:5, PHONE:6, INST:7, TOWN:8, PROV:9, CHAN:10, WHY:11, NET:12, MM:13, MMNAME:14, HUBEMAIL:15, HUBNAME:16, CONFIRMED:17, CODE:18, UPGRADED:19, AMBNOTE:20 };
 const W = { STATUS:4, PAIDON:14, PAYREF:15, REASON:16, BY:17, HUB:18 };
@@ -89,7 +96,7 @@ function setup() {
 
   const dv = list => SpreadsheetApp.newDataValidation().requireValueInList(list, true).build();
   const apps = sheet('apps'), amb = sheet('amb'), wd = sheet('wd');
-  apps.getRange('C2:C').setDataValidation(dv(['New', 'Account created', 'Upgraded', 'Declined']));
+  apps.getRange('C2:C').setDataValidation(dv(Object.values(STATUS)));
   wd.getRange('D2:D').setDataValidation(dv(['Pending', 'Paid', 'Rejected']));
   amb.getRange('I2:I').setDataValidation(dv(['Yes', 'No']));
   apps.getRange('F2:F').setNumberFormat('@'); apps.getRange('M2:M').setNumberFormat('@');
@@ -101,6 +108,7 @@ function setup() {
   const rule = (range, text, bg, fg) => SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(text).setBackground(bg).setFontColor(fg).setRanges([range]).build();
   apps.setConditionalFormatRules([
     rule(apps.getRange('C2:C'), 'New', '#fff4ec', '#c2410c'),
+    rule(apps.getRange('C2:C'), 'Approved', '#eef6ff', '#1d4ed8'),
     rule(apps.getRange('C2:C'), 'Account created', '#f3efff', '#5b21b6'),
     rule(apps.getRange('C2:C'), 'Upgraded', '#ecfdf3', '#15803d'),
     rule(apps.getRange('C2:C'), 'Declined', '#f2f2f5', '#62677f')]);
@@ -108,6 +116,9 @@ function setup() {
     rule(wd.getRange('D2:D'), 'Pending', '#fff4ec', '#c2410c'),
     rule(wd.getRange('D2:D'), 'Paid', '#ecfdf3', '#15803d'),
     rule(wd.getRange('D2:D'), 'Rejected', '#f2f2f5', '#62677f')]);
+
+  const ct = sheet('content');
+  if (ct.getLastRow() < 2) DEFAULT_CONTENT.forEach(r => ct.appendRow(r));
 
   // secret for "Done" links
   const props = PropertiesService.getScriptProperties();
@@ -139,7 +150,10 @@ function doPost(e) {
     lock.releaseLock();
   }
 }
-function doGet() { return json({ ok: true, service: 'TSH Ambassador Hub' }); }
+function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'content') return json({ ok: true, ...publicContent() });
+  return json({ ok: true, service: 'TSH Ambassador Hub' });
+}
 
 /* =================== 1. application =================== */
 function handleApplication(d) {
@@ -164,28 +178,27 @@ function handleApplication(d) {
   sh.appendRow(row);
 
   const name = clean(d.fullName), first = firstName(name);
-  // applicant: received + create Hub account + Done
+  // applicant: received, under review
   send(email, `We've received your application, ${firstRaw(name)}`, layout({
-    preheader: 'Next step: create your free Study Hub account, then tap Done.',
+    preheader: "We'll review it and email you with the next step.",
     title: `Thanks for applying, ${first}!`,
     body: `
       <p>We've received your application to become a TSH Ambassador. Your reference is <b>${ref}</b>.</p>
-      <p>While we review it, there's one quick thing to do:</p>
-      ${stepBox(1, 'Create your free Study Hub account', `Open the Study Hub, tap <b>Start Learning</b>, then <b>Sign up for free</b>. Sign up as a normal student, then enter the verification code we email you.`)}
-      ${button('Open the Study Hub', CONFIG.HUB_URL)}
-      ${stepBox(2, 'Tap Done and confirm your account', `Once your account is ready, tap the button below and tell us the email you signed up with. We'll then upgrade it to an Ambassador account.`)}
-      ${button("Done, I've created my account", doneLink(ref), true)}
-      <p style="margin-top:24px;color:#62677f;font-size:14px">Already have a Study Hub account? No need to create another one. Just tap Done and confirm it.</p>`
+      ${stepBox(1, 'We review your application', 'The TSH team reads every application, usually within a few days.')}
+      ${stepBox(2, "If you're approved", "We'll email you a link to create your free Study Hub account. You'll sign up as a normal student, then tell us it's done.")}
+      ${stepBox(3, 'We upgrade your account', "We'll turn it into an Ambassador account and send you your code.")}
+      ${infoBox('While you wait', `Read the <a href="${CONFIG.SITE_URL}/terms.html" style="color:#6d28d9">Ambassador Terms</a> so you're ready to start.`)}`
   }));
   // team
   notify('applications', `New ambassador application: ${name}`, ({
     preheader: `${name} from ${clean(d.institution)} has applied.`,
     title: 'New ambassador application',
     body: `
-      <p><b>${esc(name)}</b> has applied. They've been sent the Study Hub sign-up link and the Done button.</p>
+      <p><b>${esc(name)}</b> has applied. Please review the application and approve or decline it.</p>
       ${table([['Reference', ref], ['Email', email], ['Phone', phone], ['Institution', clean(d.institution)], ['Location', `${clean(d.town)}, ${clean(d.province)}`],
                ['Channels', clean(d.channels) || '-'], ['Mobile money', `${clean(d.network)} ${mm} (${clean(d.accountName)})`], ['Why', clean(d.why)]])}
-      ${button('Open the sheet', sheetUrl())}`
+      <p>Once approved, they're sent the Study Hub sign-up link automatically.</p>
+      ${button('Review in the admin dashboard', CONFIG.SITE_URL + '/admin.html')}`
   }));
   return { ok: true, ref };
 }
@@ -200,8 +213,9 @@ function handleAccountDone(d) {
   const sh = sheet('apps'), r = findRow(sh, ref);
   if (!r) return { ok: false, error: "We couldn't find your application. Please contact the TSH team." };
   const status = sh.getRange(r, A.STATUS).getValue();
-  if (status === 'Upgraded') return { ok: true, ref, already: true };
-  if (status === 'Declined') return { ok: false, error: 'This application is closed. Please contact the TSH team.' };
+  if (status === STATUS.UPGRADED) return { ok: true, ref, already: true };
+  if (status === STATUS.DECLINED) return { ok: false, error: 'This application is closed. Please contact the TSH team.' };
+  if (status === STATUS.NEW) return { ok: false, error: "Your application is still being reviewed. We'll email you once it's approved." };
 
   sh.getRange(r, A.HUBEMAIL, 1, 3).setValues([[hubEmail, hubName, new Date()]]);
   sh.getRange(r, A.AMBNOTE).setValue(clean(d.note));
@@ -217,11 +231,10 @@ function handleAccountDone(d) {
       ${table([['Reference', ref], ['Hub account email', hubEmail], ['Name on Hub', hubName], ['Phone', v[A.PHONE - 1]], ['Institution', v[A.INST - 1]], ['Note', clean(d.note) || '-']])}
       <p><b>To do:</b></p>
       <ol style="padding-left:20px;margin:0 0 8px">
-        <li>Upgrade <b>${esc(hubEmail)}</b> to an Ambassador account on the Hub.</li>
-        <li>In the sheet, type their code in <b>Ambassador code</b>.</li>
-        <li>Set Status to <b>Upgraded</b>. They'll get the welcome email automatically.</li>
+        <li>Upgrade <b>${esc(hubEmail)}</b> to an Ambassador account on the <a href="${CONFIG.HUB_ADMIN_URL}" style="color:#6d28d9">Hub admin</a>.</li>
+        <li>On the admin dashboard, tap <b>Upgrade</b> and enter their ambassador code. They'll get the welcome email automatically.</li>
       </ol>
-      ${button('Open the sheet', sheetUrl())}`
+      ${button('Open the admin dashboard', CONFIG.SITE_URL + '/admin.html')}`
   }));
   send(email, `Got it, we're upgrading your account`, layout({
     preheader: "We'll email you as soon as your Ambassador account is ready.",
@@ -289,6 +302,10 @@ function onStatusEdit(e) {
   const val = String(e.value || ''), user = Session.getActiveUser().getEmail();
 
   if (sh.getName() === SHEETS.apps.name && col === A.STATUS) {
+    if (val === STATUS.APPROVED) {
+      const email = approveApplication(row, user);
+      SpreadsheetApp.getActive().toast(`Study Hub sign-up link sent to ${email}`, 'Approved', 5);
+    }
     if (val === 'Upgraded') {
       const code = String(sh.getRange(row, A.CODE).getValue()).trim();
       if (!code) {
@@ -296,7 +313,7 @@ function onStatusEdit(e) {
         SpreadsheetApp.getActive().toast('Type their ambassador code in the "Ambassador code" column first, then set Status to Upgraded.', 'Code missing', 8);
         return;
       }
-      const email = approveApplication(row, code, user);
+      const email = upgradeApplication(row, code, user);
       SpreadsheetApp.getActive().toast(`Welcome email sent to ${email}`, 'Upgraded', 5);
     }
     if (val === 'Declined') declineApplication(row, user);
@@ -307,8 +324,38 @@ function onStatusEdit(e) {
   }
 }
 
-/** Approve: record the code, add to Ambassadors, welcome email, tell the team. Returns the ambassador's email. */
-function approveApplication(row, code, user) {
+/** Approve: send the Study Hub sign-up link and Done button. Returns the applicant's email. */
+function approveApplication(row, user) {
+  const sh = sheet('apps');
+  sh.getRange(row, A.STATUS).setValue(STATUS.APPROVED);
+  const v = sh.getRange(row, 1, 1, SHEETS.apps.headers.length).getValues()[0];
+  const name = v[A.NAME - 1], email = v[A.EMAIL - 1], ref = v[A.REF - 1];
+  sendHubLink(email, name, ref);
+  notify('applications', `Approved: ${name} has been sent the Study Hub link`, {
+    title: 'Application approved',
+    body: `<p><b>${esc(name)}</b>'s application (${esc(ref)}) was approved${user ? ` by ${esc(user)}` : ''}. They've been sent the Study Hub sign-up link and the Done button.</p>
+      <p>You'll get an "Upgrade needed" email as soon as they've created their account.</p>`
+  });
+  return email;
+}
+
+/** The approval email: create a free Study Hub account, then tap Done. */
+function sendHubLink(email, name, ref) {
+  send(email, `You're approved, ${firstRaw(name)}! One quick step`, layout({
+    preheader: 'Create your free Study Hub account, then tap Done.',
+    title: `Great news, ${firstName(name)}: you're approved!`,
+    body: `
+      <p>Your application to become a TSH Ambassador (<b>${esc(ref)}</b>) has been approved. Two quick steps and we'll set up your Ambassador account:</p>
+      ${stepBox(1, 'Create your free Study Hub account', `Open the Study Hub, tap <b>Start Learning</b>, then <b>Sign up for free</b>. Sign up as a normal student, then enter the verification code we email you.`)}
+      ${button('Open the Study Hub', CONFIG.HUB_URL)}
+      ${stepBox(2, 'Tap Done and confirm your account', `Once your account is ready, tap the button below and tell us the email you signed up with. We'll then upgrade it to an Ambassador account.`)}
+      ${button("Done, I've created my account", doneLink(ref), true)}
+      <p style="margin-top:24px;color:#62677f;font-size:14px">Already have a Study Hub account? No need to create another one. Just tap Done and confirm it.</p>`
+  }));
+}
+
+/** Upgrade: record the code, add to Ambassadors, welcome email, tell the team. Returns the ambassador's email. */
+function upgradeApplication(row, code, user) {
   const sh = sheet('apps');
   code = String(code).trim().toUpperCase();
   sh.getRange(row, A.CODE).setValue(code);
@@ -330,12 +377,12 @@ function approveApplication(row, code, user) {
       ${infoBox('Tip', 'Add <b>TSH Ambassadors</b> to your home screen from that page, so your account, withdrawals and resources are one tap away.')}
       ${infoBox('Getting paid', `Commissions can be withdrawn 14 days after a student's first payment, from K100, to your mobile money number. Request withdrawals on the <a href="${CONFIG.SITE_URL}/#withdraw" style="color:#6d28d9">Ambassador Hub</a>.`)}`
   }));
-  notify('applications', `Approved: ${name} is now a TSH Ambassador (${code})`, {
+  notify('applications', `Account ready: ${name} is now a TSH Ambassador (${code})`, {
     preheader: `${name}'s account is ready and they've been sent their welcome email.`,
-    title: 'Approved: ambassador account ready',
+    title: 'Ambassador account ready',
     body: `
       <p><b>${esc(name)}</b>'s Study Hub account has been upgraded and the welcome email has been sent.</p>
-      ${table([['Reference', v[A.REF - 1]], ['Ambassador code', code], ['Hub account', v[A.HUBEMAIL - 1] || email], ['Phone', v[A.PHONE - 1]], ['Institution', v[A.INST - 1]], ['Payout number', `${v[A.NET - 1]} ${v[A.MM - 1]}`], ['Approved by', user || '-']])}
+      ${table([['Reference', v[A.REF - 1]], ['Ambassador code', code], ['Hub account', v[A.HUBEMAIL - 1] || email], ['Phone', v[A.PHONE - 1]], ['Institution', v[A.INST - 1]], ['Payout number', `${v[A.NET - 1]} ${v[A.MM - 1]}`], ['Upgraded by', user || '-']])}
       <p>They're now on the Ambassadors list and can request withdrawals.</p>
       ${button('Open the admin dashboard', CONFIG.SITE_URL + '/admin.html')}`
   });
@@ -465,11 +512,21 @@ function handleAdmin(d) {
   if (d.action === 'data') return adminData(me);
   if (d.action === 'approve') {
     const row = findRow(sheet('apps'), clean(d.ref)); if (!row) return { ok: false, error: 'Application not found.' };
+    if (sheet('apps').getRange(row, A.STATUS).getValue() !== STATUS.NEW) return { ok: false, error: 'This application has already been reviewed.' };
+    approveApplication(row, who); return { ok: true };
+  }
+  if (d.action === 'resend') {
+    const sh = sheet('apps'), row = findRow(sh, clean(d.ref)); if (!row) return { ok: false, error: 'Application not found.' };
+    const v = sh.getRange(row, 1, 1, SHEETS.apps.headers.length).getValues()[0];
+    sendHubLink(v[A.EMAIL - 1], v[A.NAME - 1], v[A.REF - 1]); return { ok: true };
+  }
+  if (d.action === 'upgrade') {
+    const row = findRow(sheet('apps'), clean(d.ref)); if (!row) return { ok: false, error: 'Application not found.' };
     const code = clean(d.code).toUpperCase();
     if (!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)) return { ok: false, error: 'Enter a valid ambassador code (letters, numbers, - or _).' };
     const taken = findAmbassador(code);
     if (taken && taken.email !== String(sheet('apps').getRange(row, A.EMAIL).getValue())) return { ok: false, error: `The code ${code} already belongs to ${taken.name}.` };
-    approveApplication(row, code, who); return { ok: true };
+    upgradeApplication(row, code, who); return { ok: true };
   }
   if (d.action === 'decline') {
     const row = findRow(sheet('apps'), clean(d.ref)); if (!row) return { ok: false, error: 'Application not found.' };
@@ -482,7 +539,67 @@ function handleAdmin(d) {
     else { if (!clean(d.reason)) return { ok: false, error: 'Add a reason for the ambassador.' }; rejectWithdrawal(row, d.reason, who); }
     return { ok: true };
   }
+  if (d.action === 'saveContent') { saveContent(d.content || {}); return { ok: true, content: publicContent(true) }; }
+  if (d.action === 'upload') return uploadResource(d);
   return { ok: false, error: 'Unknown action.' };
+}
+
+/* =================== site content (videos, resources, lines) =================== */
+const DEFAULT_CONTENT = [
+  ['video', 'TSH Student Experience', "The Study Hub, what students see, and what you're promoting.", '', '', 'Yes'],
+  ['video', 'Ambassador Account Setup', 'Your dashboard, customising your code and tracking referrals.', '', '', 'Yes'],
+  ['resource', 'Terms and Conditions', 'Printable ambassador agreement', '', 'PDF', 'Yes'],
+  ['resource', 'What TSH offers', 'Videos, practice, quizzes, solutions', '', 'PDF', 'Yes'],
+  ['line', 'I am a TSH Ambassador and may earn when students use my code.', '', '', '', 'Yes'],
+  ['line', 'Use my TSH Ambassador code [CODE] to get a discount.', '', '', '', 'Yes'],
+  ['line', 'Study with direction. Practise with purpose. Prepare with confidence.', '', '', '', 'Yes'],
+  ['line', 'Creating a TSH account is free, and selected topics are free to try.', '', '', '', 'Yes']
+];
+/** Content for the public site. withHidden: include hidden items (for the admin editor). */
+function publicContent(withHidden) {
+  const cache = CacheService.getScriptCache();
+  if (!withHidden) { const hit = cache.get('content'); if (hit) return JSON.parse(hit); }
+  const sh = sheet('content');
+  const rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues() : [];
+  const out = { videos: [], resources: [], lines: [] };
+  rows.forEach(([kind, title, text, link, type, visible]) => {
+    if (!title) return;
+    const show = String(visible).toLowerCase() !== 'no';
+    if (!withHidden && !show) return;
+    const item = { title: String(title).replace(/^'/, ''), text: String(text).replace(/^'/, ''), link: String(link), type: String(type), visible: show };
+    if (kind === 'video') out.videos.push(item);
+    if (kind === 'resource') out.resources.push(item);
+    if (kind === 'line') out.lines.push(item);
+  });
+  if (!withHidden) cache.put('content', JSON.stringify(out), 300);
+  return out;
+}
+function saveContent(c) {
+  const sh = sheet('content');
+  const safeUrl = u => { u = String(u || '').trim(); return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : ''; };
+  const vis = v => (v.visible === false ? 'No' : 'Yes');
+  const rows = [];
+  (c.videos || []).forEach(v => rows.push(['video', clean(v.title), clean(v.text), safeUrl(v.link), '', vis(v)]));
+  (c.resources || []).forEach(v => rows.push(['resource', clean(v.title), clean(v.text), safeUrl(v.link), clean(v.type).toUpperCase().slice(0, 5), vis(v)]));
+  (c.lines || []).forEach(v => rows.push(['line', clean(v.title), '', '', '', vis(v)]));
+  const keep = rows.filter(r => r[1]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 6).clearContent();
+  if (keep.length) sh.getRange(2, 1, keep.length, 6).setValues(keep);
+  CacheService.getScriptCache().remove('content');
+}
+/** Save an uploaded file to Drive (TSH RESOURCES > Ambassador Hub uploads), viewable by anyone with the link. */
+function uploadResource(d) {
+  const name = String(d.name || 'file').replace(/[\\/:*?"<>|]/g, '-').slice(0, 120);
+  const bytes = Utilities.base64Decode(String(d.data || ''));
+  if (!bytes.length) return { ok: false, error: 'The file was empty.' };
+  if (bytes.length > 15 * 1024 * 1024) return { ok: false, error: 'Files must be under 15 MB.' };
+  const parent = DriveApp.getFolderById(CONFIG.RESOURCES_PARENT_ID);
+  const it = parent.getFoldersByName('Ambassador Hub uploads');
+  const folder = it.hasNext() ? it.next() : parent.createFolder('Ambassador Hub uploads');
+  const file = folder.createFile(Utilities.newBlob(bytes, String(d.mime || 'application/octet-stream'), name));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const ext = (name.includes('.') ? name.split('.').pop() : '').toUpperCase().slice(0, 4);
+  return { ok: true, link: `https://drive.google.com/file/d/${file.getId()}/view`, type: ext };
 }
 
 function adminData(me) {
@@ -492,7 +609,7 @@ function adminData(me) {
   const apps = rows('apps').filter(r => r[0]).map(r => obj('apps', r)).reverse();
   const wds = rows('wd').filter(r => r[0]).map(r => obj('wd', r)).reverse();
   const ambs = rows('amb').filter(r => r[0]).map(r => obj('amb', r));
-  return { ok: true, me: me.name, apps, wds, ambs, hubAdminUrl: CONFIG.HUB_ADMIN_URL, sheetUrl: sheetUrl() };
+  return { ok: true, me: me.name, apps, wds, ambs, content: publicContent(true), hubAdminUrl: CONFIG.HUB_ADMIN_URL, sheetUrl: sheetUrl() };
 }
 
 /** Run once per admin from the editor: setAdminPassword('name@example.com', 'a-strong-password') */
