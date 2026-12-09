@@ -12,6 +12,8 @@ It's a static site (plain HTML, CSS and JavaScript, no build step) with a Google
 | `terms.html` | Full Ambassador Terms and Conditions |
 | `done.html` | "Done" page ambassadors reach from their email to confirm their Study Hub account |
 | `account.html` | "My account": the live Study Hub dashboard inside the ambassador app shell (installable on phones) |
+| `admin.html` | Admin dashboard for the TSH team (not linked from the public site; password-protected) |
+| `robots.txt` | Keeps the admin, Done and account pages out of search engines |
 | `manifest.webmanifest`, `sw.js` | Lets ambassadors install the hub as a phone app |
 | `assets/config.js` | Settings: form endpoint, Hub dashboard URL, contact details |
 | `assets/site.css` | Shared styles (TSH brand) |
@@ -33,6 +35,19 @@ It's a static site (plain HTML, CSS and JavaScript, no build step) with a Google
 5. Withdrawal requests go to Cathy (cc Revelation). The ambassador is told they'll hear back within 1 business day. When Cathy sets Status to **Paid** or **Rejected**, the ambassador and the team are emailed.
 
 Every email sent is recorded in the Sheet's **Email log** tab.
+
+## Admin dashboard
+
+`admin.html` lets the team sign in and see applications, withdrawal requests and ambassadors (including payout details), and approve, decline, mark paid or reject without opening the Sheet. Every action sends the same emails as editing the Sheet.
+
+- **Who can sign in:** the people listed in `CONFIG.ADMINS` in `Code.gs`.
+- **Set a password** (once per person, in the Apps Script editor): `setAdminPassword('cathymud22@gmail.com', 'a-strong-password')`. Passwords are stored hashed; 5 wrong attempts lock that email out for 15 minutes; sessions last 12 hours.
+- **Hub reminders:** "Mark paid" asks the admin to confirm they've also marked the payout as paid on the Hub admin, and "Approve" asks them to confirm they've upgraded the account there. Each weekday at 8am, Cathy (cc Revelation) gets a list of withdrawals still waiting.
+- **Embed it in the Hub admin** (`admin.transcendedstudyhub.com`) with a link, or an iframe:
+
+```html
+<iframe src="https://ambassadors.transcendedstudyhub.com/admin.html" style="width:100%;height:90vh;border:0" title="Ambassadors admin"></iframe>
+```
 
 ## "My account"
 
