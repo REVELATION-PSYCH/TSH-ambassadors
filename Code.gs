@@ -1,0 +1,468 @@
+/**
+ * TSH Ambassador Hub: backend (Google Apps Script)
+ * ================================================
+ * Lives in the Google Sheet "TSH Ambassador Hub – Applications & Withdrawals"
+ * (Drive > TSH RESOURCES). Every application, account confirmation and withdrawal
+ * request is stored there.
+ *
+ * THE FLOW
+ *  1. An ambassador applies on the hub site            -> row in "Applications" (Status: New)
+ *     - Revelation, Cathy and Lusa get an email
+ *     - The applicant gets a branded reply with a link to create a normal
+ *       student account on the Study Hub, and a "Done" button
+ *  2. They tap "Done" and confirm their Hub account   -> Status: Account created
+ *     - The team gets an email: "upgrade this account"
+ *  3. The team upgrades the account on the Hub, types the ambassador code in the
+ *     "Ambassador code" column and sets Status to "Upgraded"
+ *     - The ambassador gets a welcome email, and is added to the "Ambassadors" sheet
+ *       (which is what lets them request withdrawals)
+ *  4. Withdrawals: request on the hub site -> "Withdrawals" sheet -> team pays ->
+ *     set Status to Paid (or Rejected) -> ambassador is emailed
+ *
+ * SETUP (about 10 minutes, once)
+ *  1. Open the sheet > Extensions > Apps Script. Paste this file into Code.gs. Save.
+ *  2. Check SITE_URL below matches where the hub site is hosted.
+ *  3. Choose setup() in the function dropdown and click Run. Allow the permissions.
+ *  4. Deploy > New deployment > type: Web app. Execute as: Me. Who has access: Anyone.
+ *     Copy the Web app URL into assets/config.js on the site (endpoint).
+ *     After any later edit to this code: Deploy > Manage deployments > Edit > Version: New version.
+ *  5. Optional: run sendTestEmails() to see every email in your inbox.
+ */
+
+const CONFIG = {
+  TEAM: [
+    'revelationbishonga1018@gmail.com', // Revelation
+    'cathymud22@gmail.com',             // Cathy
+    'lusamalungisha@gmail.com'          // Lusa
+  ],
+  SITE_URL: 'https://ambassadors.transcendedstudyhub.com', // the hub site (no trailing slash)
+  HUB_URL: 'https://transcendedstudyhub.com/',
+  LOGO_FILE_ID: '1tfOEANP3PKeaNgcB6q3HuUqwxB-SedFD',        // tsh-email-logo.png in TSH RESOURCES
+  CONTACT_WHATSAPP: '+260 97 000 0000',                     // <- edit
+  ORG: 'Transcended Study Hub',
+  MIN_WITHDRAWAL: 100,
+  AUTO_SETTLE: 500,
+  TZ: 'Africa/Lusaka'
+};
+
+const SHEETS = {
+  apps: { name: 'Applications', headers: ['Ref','Submitted','Status','Full name','Email','Phone','Institution','Town','Province','Channels','Why','Network','Mobile money no.','Name on mobile money','Hub account email','Name on Hub account','Account confirmed on','Ambassador code','Upgraded on','Notes from ambassador','Admin notes'] },
+  amb:  { name: 'Ambassadors',  headers: ['Code','Full name','Phone','Email','Hub account email','Network','Mobile money no.','Name on mobile money','Active','Joined','Application ref'] },
+  wd:   { name: 'Withdrawals',  headers: ['Ref','Requested','Type','Status','Code','Name','Phone','Email','Amount (K)','Network','Mobile money no.','Name on mobile money','Due by','Paid on','Payment ref','Reason (if rejected)','Handled by'] }
+};
+// Applications column numbers (1-based)
+const A = { REF:1, DATE:2, STATUS:3, NAME:4, EMAIL:5, PHONE:6, INST:7, TOWN:8, PROV:9, CHAN:10, WHY:11, NET:12, MM:13, MMNAME:14, HUBEMAIL:15, HUBNAME:16, CONFIRMED:17, CODE:18, UPGRADED:19, AMBNOTE:20 };
+const W = { STATUS:4, PAIDON:14, PAYREF:15, REASON:16, BY:17 };
+
+/* =================== setup =================== */
+function setup() {
+  const ss = SpreadsheetApp.getActive();
+  ss.setSpreadsheetTimeZone(CONFIG.TZ);
+  Object.values(SHEETS).forEach(def => {
+    const sh = ss.getSheetByName(def.name) || ss.insertSheet(def.name);
+    if (sh.getLastRow() === 0) {
+      sh.appendRow(def.headers);
+      sh.getRange(1, 1, 1, def.headers.length).setFontWeight('bold').setBackground('#6d28d9').setFontColor('#ffffff');
+      sh.setFrozenRows(1);
+      sh.setColumnWidths(1, def.headers.length, 150);
+    }
+  });
+  const s1 = ss.getSheetByName('Sheet1'); if (s1 && s1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(s1);
+
+  const dv = list => SpreadsheetApp.newDataValidation().requireValueInList(list, true).build();
+  const apps = sheet('apps'), amb = sheet('amb'), wd = sheet('wd');
+  apps.getRange('C2:C').setDataValidation(dv(['New', 'Account created', 'Upgraded', 'Declined']));
+  wd.getRange('D2:D').setDataValidation(dv(['Pending', 'Paid', 'Rejected']));
+  amb.getRange('I2:I').setDataValidation(dv(['Yes', 'No']));
+  apps.getRange('F2:F').setNumberFormat('@'); apps.getRange('M2:M').setNumberFormat('@');
+  amb.getRange('C2:C').setNumberFormat('@'); amb.getRange('G2:G').setNumberFormat('@');
+  wd.getRange('G2:G').setNumberFormat('@'); wd.getRange('K2:K').setNumberFormat('@');
+
+  // status colours
+  const rule = (range, text, bg, fg) => SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(text).setBackground(bg).setFontColor(fg).setRanges([range]).build();
+  apps.setConditionalFormatRules([
+    rule(apps.getRange('C2:C'), 'New', '#fff4ec', '#c2410c'),
+    rule(apps.getRange('C2:C'), 'Account created', '#f3efff', '#5b21b6'),
+    rule(apps.getRange('C2:C'), 'Upgraded', '#ecfdf3', '#15803d'),
+    rule(apps.getRange('C2:C'), 'Declined', '#f2f2f5', '#62677f')]);
+  wd.setConditionalFormatRules([
+    rule(wd.getRange('D2:D'), 'Pending', '#fff4ec', '#c2410c'),
+    rule(wd.getRange('D2:D'), 'Paid', '#ecfdf3', '#15803d'),
+    rule(wd.getRange('D2:D'), 'Rejected', '#f2f2f5', '#62677f')]);
+
+  // secret for "Done" links
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('LINK_SECRET')) props.setProperty('LINK_SECRET', Utilities.getUuid() + Utilities.getUuid());
+
+  // triggers (safe to re-run)
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('onStatusEdit').forSpreadsheet(ss).onEdit().create();
+  ScriptApp.newTrigger('monthEndCheck').timeBased().everyDays(1).atHour(8).create();
+  Logger.log('Setup complete.');
+}
+
+/* =================== web endpoint =================== */
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    const d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (d.website) return json({ ok: true, ref: '' }); // honeypot
+    if (d.type === 'application') return json(handleApplication(d));
+    if (d.type === 'account') return json(handleAccountDone(d));
+    if (d.type === 'withdrawal') return json(handleWithdrawal(d));
+    return json({ ok: false, error: 'Unknown request.' });
+  } catch (err) {
+    console.error(err);
+    return json({ ok: false, error: 'Server error. Please try again in a few minutes.' });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function doGet() { return json({ ok: true, service: 'TSH Ambassador Hub' }); }
+
+/* =================== 1. application =================== */
+function handleApplication(d) {
+  const req = ['fullName','email','phone','institution','town','province','why','network','mmNumber','accountName'];
+  if (req.some(k => !clean(d[k]))) return { ok: false, error: 'Please fill in all required fields.' };
+  const phone = normPhone(d.phone), mm = normPhone(d.mmNumber);
+  if (!phone || !mm) return { ok: false, error: 'Please enter valid Zambian phone numbers.' };
+  const email = clean(d.email).toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, error: 'Please enter a valid email address.' };
+
+  const sh = sheet('apps');
+  const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, A.PHONE).getValues() : [];
+  const dup = rows.find(r => String(r[A.PHONE - 1]) === phone || String(r[A.EMAIL - 1]).toLowerCase() === email);
+  if (dup && dup[A.STATUS - 1] !== 'Declined')
+    return { ok: false, error: `You've already applied (ref ${dup[0]}). Check your email for next steps, or contact the TSH team.` };
+
+  const ref = makeRef('APP');
+  const row = new Array(SHEETS.apps.headers.length).fill('');
+  row[A.REF-1]=ref; row[A.DATE-1]=new Date(); row[A.STATUS-1]='New'; row[A.NAME-1]=clean(d.fullName); row[A.EMAIL-1]=email;
+  row[A.PHONE-1]=phone; row[A.INST-1]=clean(d.institution); row[A.TOWN-1]=clean(d.town); row[A.PROV-1]=clean(d.province);
+  row[A.CHAN-1]=clean(d.channels); row[A.WHY-1]=clean(d.why); row[A.NET-1]=clean(d.network); row[A.MM-1]=mm; row[A.MMNAME-1]=clean(d.accountName);
+  sh.appendRow(row);
+
+  const name = clean(d.fullName), first = firstName(name);
+  // applicant: received + create Hub account + Done
+  send(email, `We've received your application, ${firstRaw(name)}`, layout({
+    preheader: 'Next step: create your free Study Hub account, then tap Done.',
+    title: `Thanks for applying, ${first}!`,
+    body: `
+      <p>We've received your application to become a TSH Ambassador. Your reference is <b>${ref}</b>.</p>
+      <p>While we review it, there's one quick thing to do:</p>
+      ${stepBox(1, 'Create your free Study Hub account', `Open the Study Hub, tap <b>Start Learning</b>, then <b>Sign up for free</b>. Sign up as a normal student, then enter the verification code we email you.`)}
+      ${button('Open the Study Hub', CONFIG.HUB_URL)}
+      ${stepBox(2, 'Tap Done and confirm your account', `Once your account is ready, tap the button below and tell us the email you signed up with. We'll then upgrade it to an Ambassador account.`)}
+      ${button("Done, I've created my account", doneLink(ref), true)}
+      <p style="margin-top:24px;color:#62677f;font-size:14px">Already have a Study Hub account? No need to create another one. Just tap Done and confirm it.</p>`
+  }));
+  // team
+  notifyTeam(`New ambassador application: ${name}`, layout({
+    preheader: `${name} from ${clean(d.institution)} has applied.`,
+    title: 'New ambassador application',
+    body: `
+      <p><b>${esc(name)}</b> has applied. They've been sent the Study Hub sign-up link and the Done button.</p>
+      ${table([['Reference', ref], ['Email', email], ['Phone', phone], ['Institution', clean(d.institution)], ['Location', `${clean(d.town)}, ${clean(d.province)}`],
+               ['Channels', clean(d.channels) || '-'], ['Mobile money', `${clean(d.network)} ${mm} (${clean(d.accountName)})`], ['Why', clean(d.why)]])}
+      ${button('Open the sheet', sheetUrl())}`
+  }));
+  return { ok: true, ref };
+}
+
+/* =================== 2. "Done": account created =================== */
+function handleAccountDone(d) {
+  const ref = clean(d.ref).toUpperCase();
+  if (!ref || clean(d.t) !== sign(ref)) return { ok: false, error: 'This link is not valid. Please use the Done button in your email.' };
+  const hubEmail = clean(d.hubEmail).toLowerCase(), hubName = clean(d.hubName);
+  if (!/^\S+@\S+\.\S+$/.test(hubEmail) || !hubName) return { ok: false, error: 'Please enter the email and name on your Study Hub account.' };
+
+  const sh = sheet('apps'), r = findRow(sh, ref);
+  if (!r) return { ok: false, error: "We couldn't find your application. Please contact the TSH team." };
+  const status = sh.getRange(r, A.STATUS).getValue();
+  if (status === 'Upgraded') return { ok: true, ref, already: true };
+  if (status === 'Declined') return { ok: false, error: 'This application is closed. Please contact the TSH team.' };
+
+  sh.getRange(r, A.HUBEMAIL, 1, 3).setValues([[hubEmail, hubName, new Date()]]);
+  sh.getRange(r, A.AMBNOTE).setValue(clean(d.note));
+  sh.getRange(r, A.STATUS).setValue('Account created');
+  const v = sh.getRange(r, 1, 1, SHEETS.apps.headers.length).getValues()[0];
+  const name = v[A.NAME - 1], email = v[A.EMAIL - 1];
+
+  notifyTeam(`Upgrade needed: ${name}'s Hub account`, layout({
+    preheader: `${name} has created their Study Hub account. Upgrade it to Ambassador.`,
+    title: 'Account ready to upgrade',
+    body: `
+      <p><b>${esc(name)}</b> has created their Study Hub account.</p>
+      ${table([['Reference', ref], ['Hub account email', hubEmail], ['Name on Hub', hubName], ['Phone', v[A.PHONE - 1]], ['Institution', v[A.INST - 1]], ['Note', clean(d.note) || '-']])}
+      <p><b>To do:</b></p>
+      <ol style="padding-left:20px;margin:0 0 8px">
+        <li>Upgrade <b>${esc(hubEmail)}</b> to an Ambassador account on the Hub.</li>
+        <li>In the sheet, type their code in <b>Ambassador code</b>.</li>
+        <li>Set Status to <b>Upgraded</b>. They'll get the welcome email automatically.</li>
+      </ol>
+      ${button('Open the sheet', sheetUrl())}`
+  }));
+  send(email, `Got it, we're upgrading your account`, layout({
+    preheader: "We'll email you as soon as your Ambassador account is ready.",
+    title: `Thanks, ${firstName(name)}. We're on it.`,
+    body: `
+      <p>We've received your Study Hub account details (<b>${esc(hubEmail)}</b>).</p>
+      <p>The TSH team will now upgrade it to an <b>Ambassador account</b>. We'll email you as soon as it's done, with your next steps.</p>
+      ${infoBox('While you wait', `Have a read through the <a href="${CONFIG.SITE_URL}/terms.html" style="color:#6d28d9">Ambassador Terms</a> and the <a href="${CONFIG.SITE_URL}/#resources" style="color:#6d28d9">resources</a> on the Ambassador Hub.`)}`
+  }));
+  return { ok: true, ref };
+}
+
+/* =================== 4. withdrawals =================== */
+function handleWithdrawal(d) {
+  const code = clean(d.code).toUpperCase(), phone = normPhone(d.phone), amount = Math.floor(Number(d.amount));
+  if (!code || !phone) return { ok: false, error: 'Please enter your ambassador code and registered phone number.' };
+  if (!(amount >= CONFIG.MIN_WITHDRAWAL)) return { ok: false, error: `The minimum withdrawal is K${CONFIG.MIN_WITHDRAWAL}.` };
+
+  const amb = findAmbassador(code);
+  if (!amb || amb.phone !== phone) return { ok: false, error: "Those details don't match our records. Use your ambassador code and the phone number you applied with." };
+  if (amb.active !== 'YES') return { ok: false, error: 'Your ambassador account is not active. Please contact the TSH team.' };
+
+  const sh = sheet('wd');
+  const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues() : [];
+  if (rows.some(r => String(r[4]).toUpperCase() === code && r[3] === 'Pending'))
+    return { ok: false, error: 'You already have a withdrawal being processed. You can request another once it has been paid.' };
+
+  const ref = makeRef('WD'), now = new Date(), due = dueDate(now);
+  sh.appendRow([ref, now, 'On request', 'Pending', code, amb.name, phone, amb.email, amount, amb.network, amb.mm, amb.mmName, due, '', '', '', '']);
+
+  notifyTeam(`Withdrawal request: K${amount} for ${amb.name}`, layout({
+    preheader: `Pay by ${fmt(due)}.`,
+    title: `Withdrawal request: K${amount}`,
+    body: `
+      ${table([['Reference', ref], ['Ambassador', `${amb.name} (${code})`], ['Amount', `K${amount}`], ['Pay to', `${amb.network} ${amb.mm}`], ['Name on number', amb.mmName], ['Pay by', fmt(due)]])}
+      <p><b>To do:</b> check the validated balance on the Hub admin view, send the money, then set Status to <b>Paid</b> and add the payment reference.</p>
+      ${button('Open the sheet', sheetUrl())}`
+  }));
+  if (amb.email) send(amb.email, `Withdrawal request received: K${amount}`, layout({
+    preheader: `We'll pay you by ${fmt(due)}.`,
+    title: 'Withdrawal request received',
+    body: `
+      ${bigAmount(amount, 'requested')}
+      ${table([['Reference', ref], ['Paid to', `${amb.network} ${mask(amb.mm)}`], ['Expected by', fmt(due)]])}
+      <p>We'll email you as soon as it's paid, often sooner than the date above.</p>
+      <p style="color:#62677f;font-size:14px">Didn't make this request? Contact the TSH team right away.</p>`
+  }));
+  return { ok: true, ref };
+}
+
+/* =================== 3 & 4. status changes in the sheet =================== */
+function onStatusEdit(e) {
+  const sh = e.range.getSheet(), row = e.range.getRow(), col = e.range.getColumn();
+  if (row < 2 || e.range.getNumRows() > 1 || e.range.getNumColumns() > 1) return;
+  const val = String(e.value || ''), user = Session.getActiveUser().getEmail();
+
+  if (sh.getName() === SHEETS.apps.name && col === A.STATUS) {
+    const v = sh.getRange(row, 1, 1, SHEETS.apps.headers.length).getValues()[0];
+    const name = v[A.NAME - 1], email = v[A.EMAIL - 1], code = String(v[A.CODE - 1]).trim().toUpperCase();
+    if (val === 'Upgraded') {
+      if (!code) {
+        e.range.setValue(e.oldValue || 'Account created');
+        SpreadsheetApp.getActive().toast('Type their ambassador code in the "Ambassador code" column first, then set Status to Upgraded.', 'Code missing', 8);
+        return;
+      }
+      sh.getRange(row, A.CODE).setValue(code);
+      sh.getRange(row, A.UPGRADED).setValue(new Date());
+      if (!findAmbassador(code)) sheet('amb').appendRow([code, name, v[A.PHONE - 1], email, v[A.HUBEMAIL - 1] || email, v[A.NET - 1], v[A.MM - 1], v[A.MMNAME - 1], 'Yes', new Date(), v[A.REF - 1]]);
+      send(email, `Welcome to the TSH Ambassador Program, ${firstRaw(name)}!`, layout({
+        preheader: 'Your Ambassador account is ready. Here is how to get started.',
+        title: `You're officially a TSH Ambassador`,
+        body: `
+          <p>Your Study Hub account has been upgraded to an <b>Ambassador account</b>.</p>
+          ${codeBox(code)}
+          ${stepBox(1, 'Watch the two lessons', 'Sign in, open <b>Ambassadors</b> on your dashboard and tap <b>Preview</b>: <i>TSH Student Experience</i> and <i>Ambassador Account Setup</i>.')}
+          ${stepBox(2, 'Set up your code', 'Customise your code on your ambassador dashboard and get familiar with referral tracking.')}
+          ${stepBox(3, 'Share and earn', 'Share your code honestly. Always say you\'re a TSH Ambassador when you post it publicly.')}
+          ${button('Open my ambassador account', CONFIG.SITE_URL + '/account.html')}
+          ${infoBox('Tip', 'Add <b>TSH Ambassadors</b> to your home screen from that page, so your account, withdrawals and resources are one tap away.')}
+          ${infoBox('Getting paid', `Commissions can be withdrawn 14 days after a student's first payment, from K100, to your mobile money number. Request withdrawals on the <a href="${CONFIG.SITE_URL}/#withdraw" style="color:#6d28d9">Ambassador Hub</a>.`)}`
+      }));
+      SpreadsheetApp.getActive().toast(`Welcome email sent to ${email}`, 'Upgraded', 5);
+    }
+    if (val === 'Declined') {
+      send(email, 'About your TSH Ambassador application', layout({
+        title: `Thank you, ${firstName(name)}`,
+        body: `<p>Thank you for your interest in the TSH Ambassador Program. We're not able to take your application forward right now.</p><p>You're welcome to apply again in future, and you can keep using your Study Hub account as a student.</p>`
+      }));
+    }
+  }
+
+  if (sh.getName() === SHEETS.wd.name && col === W.STATUS) {
+    const r = sh.getRange(row, 1, 1, SHEETS.wd.headers.length).getValues()[0];
+    const ref = r[0], name = r[5], email = r[7], amount = r[8], payRef = r[W.PAYREF - 1], reason = r[W.REASON - 1];
+    if (val === 'Paid') {
+      if (!r[W.PAIDON - 1]) sh.getRange(row, W.PAIDON).setValue(new Date());
+      sh.getRange(row, W.BY).setValue(user);
+      if (email) send(email, `Paid: K${amount} is on its way`, layout({
+        preheader: `K${amount} has been sent to your mobile money.`,
+        title: 'Your withdrawal has been paid',
+        body: `${bigAmount(amount, 'paid')}${table([['Reference', ref], ['Paid to', `${r[9]} ${mask(r[10])}`], ['Payment reference', payRef || '-']])}<p>Thank you for helping students study with direction, ${firstName(name)}.</p>`
+      }));
+    }
+    if (val === 'Rejected') {
+      sh.getRange(row, W.BY).setValue(user);
+      if (email) send(email, 'About your withdrawal request', layout({
+        title: "We couldn't process your request",
+        body: `<p>We couldn't process your request for <b>K${amount}</b> (ref ${ref}).</p>${reason ? infoBox('Reason', esc(reason)) : ''}<p>Please check your validated balance on your ambassador dashboard, or reply to this email if you have questions.</p>`
+      }));
+    }
+  }
+}
+
+/* =================== month end =================== */
+function monthEndCheck() {
+  const today = new Date(), tomorrow = new Date(today.getTime() + 86400000);
+  if (tomorrow.getDate() !== 1) return;
+  const pending = sheet('wd').getDataRange().getValues().slice(1).filter(r => r[3] === 'Pending').length;
+  notifyTeam(`Month-end ambassador payouts (${Utilities.formatDate(today, CONFIG.TZ, 'MMMM yyyy')})`, layout({
+    title: 'Month-end payouts are due today',
+    body: `
+      <ol style="padding-left:20px">
+        <li>On the Hub admin view, list every ambassador with a validated balance of <b>K${CONFIG.AUTO_SETTLE} or more</b>.</li>
+        <li>Pay each one to the details in the Ambassadors sheet.</li>
+        <li>Log each payout: run <code>logMonthEndPayout('CODE', amount, 'payment ref')</code>, or add a Withdrawals row with Type "Month-end auto".</li>
+      </ol>
+      <p>Balances from K${CONFIG.MIN_WITHDRAWAL} to K${CONFIG.AUTO_SETTLE - 1} carry over unless requested. Open requests still pending: <b>${pending}</b>.</p>
+      ${button('Open the sheet', sheetUrl())}`
+  }));
+}
+
+/** Log an automatic month-end payout, e.g. logMonthEndPayout('TSH-MWAPE', 640, 'MP241130.1234') */
+function logMonthEndPayout(code, amount, paymentRef) {
+  const amb = findAmbassador(String(code).toUpperCase());
+  if (!amb) throw new Error('No ambassador with code ' + code);
+  const now = new Date();
+  sheet('wd').appendRow([makeRef('WD'), now, 'Month-end auto', 'Paid', amb.code, amb.name, amb.phone, amb.email, amount, amb.network, amb.mm, amb.mmName, now, now, paymentRef || '', '', Session.getActiveUser().getEmail()]);
+  if (amb.email) send(amb.email, `Month-end payout: K${amount}`, layout({
+    title: 'Your month-end payout has been paid',
+    body: `${bigAmount(amount, 'paid automatically')}${table([['Paid to', `${amb.network} ${mask(amb.mm)}`], ['Payment reference', paymentRef || '-']])}`
+  }));
+}
+
+/** Sends one of each email to the first team address, so you can see how they look. */
+function sendTestEmails() {
+  const to = CONFIG.TEAM[0], ref = 'APP-TEST-0000';
+  send(to, '[Test] Application received', layout({ title: 'Thanks for applying, Mwape!', preheader: 'Test', body:
+    `<p>Your reference is <b>${ref}</b>.</p>${stepBox(1, 'Create your free Study Hub account', 'Sign up as a normal student.')}${button('Open the Study Hub', CONFIG.HUB_URL)}${stepBox(2, 'Tap Done', 'Confirm your account.')}${button("Done, I've created my account", doneLink(ref), true)}` }));
+  send(to, '[Test] Welcome', layout({ title: "You're officially a TSH Ambassador", body: `${codeBox('TSH-MWAPE')}${button('Sign in to the Study Hub', CONFIG.HUB_URL)}` }));
+  send(to, '[Test] Paid', layout({ title: 'Your withdrawal has been paid', body: `${bigAmount(250, 'paid')}${table([['Reference', 'WD-TEST'], ['Paid to', 'Airtel Money ••••4567']])}` }));
+}
+
+/* =================== branded email building blocks =================== */
+const BRAND = { violet: '#6d28d9', ink: '#0c1024', mute: '#62677f', line: '#e7e7ef', soft: '#f3efff', bg: '#f4f2fa', money: '#ea580c' };
+const FONT = "font-family:'Plus Jakarta Sans','Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+function layout({ title, body, preheader }) {
+  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;padding:0;background:${BRAND.bg}">
+<span style="display:none!important;opacity:0;color:transparent;height:0;width:0;overflow:hidden">${esc(preheader || '')}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:24px 12px"><tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+    <tr><td style="padding:4px 8px 18px">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+        <td style="vertical-align:middle;padding-right:10px"><img src="cid:tshlogo" width="34" height="39" alt="TSH" style="display:block;border:0"></td>
+        <td style="vertical-align:middle;${FONT};font-size:16px;font-weight:800;color:${BRAND.ink};line-height:1.2">TSH Ambassadors<br><span style="font-size:12px;font-weight:500;color:${BRAND.mute}">Transcended Study Hub</span></td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="background:#ffffff;border:1px solid ${BRAND.line};border-radius:18px;overflow:hidden">
+      <div style="height:5px;background:linear-gradient(90deg,#ff3d6e,#ff6a2b,#ffa21f,#8b5cf6,#6d28d9);background-color:${BRAND.violet}"></div>
+      <div style="padding:32px 28px 28px;${FONT};font-size:16px;line-height:1.6;color:#2d3250">
+        <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;font-weight:800;color:${BRAND.ink};letter-spacing:-.02em">${title}</h1>
+        ${body}
+      </div>
+    </td></tr>
+    <tr><td style="padding:22px 12px;text-align:center;${FONT};font-size:12px;line-height:1.6;color:${BRAND.mute}">
+      <b style="color:${BRAND.ink}">Turn daily study into exam preparation.</b><br>
+      <a href="${CONFIG.SITE_URL}" style="color:${BRAND.violet};text-decoration:none">Ambassador Hub</a> &nbsp;·&nbsp;
+      <a href="${CONFIG.HUB_URL}" style="color:${BRAND.violet};text-decoration:none">Study Hub</a> &nbsp;·&nbsp;
+      <a href="${CONFIG.SITE_URL}/terms.html" style="color:${BRAND.violet};text-decoration:none">Terms</a><br>
+      Questions? Reply to this email or WhatsApp ${esc(CONFIG.CONTACT_WHATSAPP)}<br>© ${new Date().getFullYear()} ${CONFIG.ORG}, Zambia
+    </td></tr>
+  </table>
+</td></tr></table></body></html>`;
+}
+function button(label, url, secondary) {
+  const bg = secondary ? '#0c1024' : BRAND.violet;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr><td style="border-radius:12px;background:${bg}">
+    <a href="${url}" style="display:inline-block;padding:14px 24px;${FONT};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:12px">${esc(label)}</a></td></tr></table>`;
+}
+function stepBox(n, title, text) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 6px"><tr>
+    <td width="40" style="vertical-align:top"><div style="width:30px;height:30px;border-radius:9px;background:${BRAND.soft};color:${BRAND.violet};${FONT};font-weight:800;font-size:14px;line-height:30px;text-align:center">${n}</div></td>
+    <td style="vertical-align:top;${FONT}"><div style="font-weight:700;color:${BRAND.ink};font-size:16px;margin-bottom:2px">${esc(title)}</div><div style="color:#2d3250;font-size:15px">${text}</div></td></tr></table>`;
+}
+function table(rows) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 20px;border:1px solid ${BRAND.line};border-radius:12px;border-collapse:separate;overflow:hidden">${rows.map(([k, v], i) =>
+    `<tr><td style="padding:10px 14px;${FONT};font-size:13px;color:${BRAND.mute};width:38%;vertical-align:top;${i ? `border-top:1px solid ${BRAND.line};` : ''}">${esc(k)}</td><td style="padding:10px 14px;${FONT};font-size:14px;color:${BRAND.ink};font-weight:600;vertical-align:top;${i ? `border-top:1px solid ${BRAND.line};` : ''}">${esc(v)}</td></tr>`).join('')}</table>`;
+}
+function infoBox(title, html) {
+  return `<div style="margin:18px 0;padding:14px 16px;background:${BRAND.soft};border-radius:12px;${FONT};font-size:14px;color:#2d3250"><b style="color:${BRAND.ink}">${esc(title)}.</b> ${html}</div>`;
+}
+function codeBox(code) {
+  return `<div style="margin:18px 0 8px;padding:18px;border-radius:14px;background:#0c1024;text-align:center;${FONT}"><div style="font-size:12px;color:#b9b6d6">Your ambassador code</div><div style="font-size:26px;font-weight:800;color:#ffffff;letter-spacing:.04em">${esc(code)}</div></div>`;
+}
+function bigAmount(amount, label) {
+  return `<div style="margin:8px 0 4px;${FONT}"><span style="font-size:36px;font-weight:800;color:${BRAND.money};letter-spacing:-.02em">K${esc(amount)}</span> <span style="color:${BRAND.mute};font-size:14px">${esc(label)}</span></div>`;
+}
+
+function send(to, subject, html) {
+  if (!to) return;
+  try {
+    MailApp.sendEmail({ to, subject, htmlBody: html, body: htmlToText(html), name: 'TSH Ambassadors', inlineImages: { tshlogo: logoBlob() } });
+  } catch (err) { console.error('Mail failed to ' + to + ': ' + err); }
+}
+function notifyTeam(subject, html) { CONFIG.TEAM.forEach(a => send(a, subject, html)); }
+let _logo;
+function logoBlob() { return _logo || (_logo = DriveApp.getFileById(CONFIG.LOGO_FILE_ID).getBlob().setName('tsh.png')); }
+function htmlToText(h) {
+  return h.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g, '$2 ($1)')
+    .replace(/<(br|\/p|\/tr|\/h1|\/div|\/li)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&middot;|·/g, '·')
+    .replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+}
+
+/* =================== helpers =================== */
+function sheet(key) { return SpreadsheetApp.getActive().getSheetByName(SHEETS[key].name); }
+function sheetUrl() { return SpreadsheetApp.getActive().getUrl(); }
+function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function clean(v) { return String(v == null ? '' : v).trim().slice(0, 1000).replace(/^[=+\-@]/, "'$&"); } // blocks formula injection
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function normPhone(v) {
+  let d = String(v == null ? '' : v).replace(/\D/g, '');
+  if (d.startsWith('260')) d = d.slice(3);
+  if (d.startsWith('0')) d = d.slice(1);
+  return /^[79]\d{8}$/.test(d) ? '260' + d : null;
+}
+function makeRef(p) { return `${p}-${Utilities.formatDate(new Date(), CONFIG.TZ, 'yyMMdd')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`; }
+function sign(ref) {
+  const sig = Utilities.computeHmacSha256Signature(ref, PropertiesService.getScriptProperties().getProperty('LINK_SECRET'));
+  return Utilities.base64EncodeWebSafe(sig).replace(/=+$/, '').slice(0, 22);
+}
+function doneLink(ref) { return `${CONFIG.SITE_URL}/done.html?ref=${encodeURIComponent(ref)}&t=${sign(ref)}`; }
+function findRow(sh, ref) {
+  if (sh.getLastRow() < 2) return 0;
+  const i = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().flat().map(String).indexOf(ref);
+  return i < 0 ? 0 : i + 2;
+}
+function findAmbassador(code) {
+  const sh = sheet('amb');
+  if (sh.getLastRow() < 2) return null;
+  const r = sh.getRange(2, 1, sh.getLastRow() - 1, SHEETS.amb.headers.length).getValues().find(x => String(x[0]).trim().toUpperCase() === code);
+  if (!r) return null;
+  return { code, name: String(r[1]), phone: normPhone(r[2]), email: String(r[3]).trim(), network: String(r[5]), mm: String(r[6]), mmName: String(r[7]), active: String(r[8]).trim().toUpperCase() };
+}
+function dueDate(from) {
+  const d = new Date(from);
+  if (d.getDay() === 0 || d.getDay() === 6) { while (d.getDay() !== 1) d.setDate(d.getDate() + 1); d.setHours(17, 0, 0, 0); return d; }
+  do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
+  return d;
+}
+function fmt(d) { return Utilities.formatDate(d, CONFIG.TZ, 'EEE d MMM, HH:mm'); }
+function firstRaw(n) { return String(n).replace(/^'/, '').trim().split(/\s+/)[0] || 'there'; }
+function firstName(n) { return esc(String(n).replace(/^'/, '').trim().split(/\s+/)[0] || 'there'); }
+function mask(n) { const s = String(n).replace(/\s/g, ''); return s.length > 4 ? '••••' + s.slice(-4) : s; }

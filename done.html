@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confirm your Hub account | TSH Ambassadors</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#6d28d9">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/config.js"></script>
+<style>
+.doneMain{min-height:calc(100vh - 68px);display:grid;place-items:start center;padding:clamp(32px,6vw,72px) 0 64px;position:relative;overflow:hidden}
+.doneMain::before{content:"";position:absolute;inset:0;background:radial-gradient(520px 340px at 85% 0%,rgba(139,92,246,.14),transparent 70%),radial-gradient(420px 300px at 0% 100%,rgba(249,115,22,.08),transparent 70%);pointer-events:none}
+.doneBox{position:relative;width:min(560px,100%)}
+.progress{display:flex;gap:6px;margin:0 0 22px;padding:0;list-style:none}
+.progress li{flex:1;height:6px;border-radius:99px;background:var(--line)}
+.progress li.d{background:var(--brand)}
+.progress li.c{background:linear-gradient(90deg,var(--brand) 50%,var(--line) 50%)}
+.stepLbl{font-size:14px;color:var(--mute);margin:-12px 0 20px}
+.refTag{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:4px 12px;margin-bottom:18px}
+.refTag b{color:var(--ink);font-weight:600}
+.success{text-align:center;padding:12px 4px 4px}
+.success .tick{width:64px;height:64px;border-radius:50%;background:var(--okSoft);color:var(--ok);display:grid;place-items:center;margin:0 auto 18px;animation:popIn .5s cubic-bezier(.2,.9,.3,1.3) both}
+.success .tick svg{width:30px;height:30px}
+.success p{margin-inline:auto}
+@keyframes popIn{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.help{margin-top:18px;text-align:center;font-size:14px;color:var(--mute)}
+</style>
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="TSH Ambassadors home">
+      <img src="assets/tsh-mark.png" alt="" width="30" height="34">
+      <span><b>TSH Ambassadors</b><small>Transcended Study Hub</small></span>
+    </a>
+  </div>
+</header>
+
+<main class="doneMain">
+  <div class="wrap doneBox">
+    <ol class="progress" aria-hidden="true"><li class="d"></li><li class="d"></li><li class="d"></li><li class="c" id="pLast"></li><li></li><li></li></ol>
+    <p class="stepLbl" id="stepLbl">Step 4 of 6</p>
+
+    <form id="doneForm" novalidate>
+      <div class="refTag" id="refTag" hidden>Application <b id="refVal"></b></div>
+      <h1 style="font-size:clamp(28px,4vw,36px)">Confirm your Study Hub account</h1>
+      <p class="muted">Great, you've created your account. Tell us the details you signed up with, so we can upgrade it to an Ambassador account.</p>
+
+      <label for="d_email">Email on your Study Hub account <span class="req">*</span></label>
+      <input id="d_email" name="hubEmail" type="email" inputmode="email" required autocomplete="email" autocapitalize="off" spellcheck="false">
+      <label for="d_name">Full name on your Study Hub account <span class="req">*</span></label>
+      <input id="d_name" name="hubName" required autocomplete="name">
+      <label for="d_note">Anything we should know? <span class="muted small">(optional)</span></label>
+      <textarea id="d_note" name="note" placeholder="e.g. I signed up with a different email to the one I applied with"></textarea>
+      <label class="check"><input type="checkbox" name="verified" required><span>I've signed up and verified my email on the Study Hub.</span></label>
+      <button class="btn pri" type="submit">Send my account details</button>
+      <div class="msg" role="status" aria-live="polite"></div>
+      <p class="help">Haven't created your account yet? <a id="hubLink" href="https://transcendedstudyhub.com/" target="_blank" rel="noopener">Open the Study Hub</a>, tap <b>Start Learning</b>, then <b>Sign up for free</b>.</p>
+    </form>
+
+    <form id="doneOk" hidden>
+      <div class="success">
+        <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+        <h1 style="font-size:clamp(26px,4vw,34px)">Thanks, we've got it</h1>
+        <p class="muted" id="okText">The TSH team will now upgrade your account to an Ambassador account. We'll email you as soon as it's ready, with your code and next steps.</p>
+        <div class="ctas" style="justify-content:center;margin-top:24px">
+          <a class="btn pri" href="index.html#training">See the training</a>
+          <a class="btn sec2" href="terms.html">Read the Terms</a>
+        </div>
+      </div>
+    </form>
+  </div>
+</main>
+
+<script>
+{
+const C = window.TSH_CONFIG || {};
+const $ = s => document.querySelector(s);
+const q = new URLSearchParams(location.search);
+const ref = (q.get("ref") || "").trim(), t = (q.get("t") || "").trim();
+if (C.hubUrl) $("#hubLink").href = C.hubUrl;
+if (ref) { $("#refVal").textContent = ref; $("#refTag").hidden = false; }
+
+const f = $("#doneForm");
+const show = (ok, text) => { const m = f.querySelector(".msg"); m.className = "msg " + (ok ? "ok" : "err"); m.textContent = text; m.scrollIntoView({ behavior: "smooth", block: "center" }); };
+const finish = already => {
+  f.hidden = true; $("#doneOk").hidden = false;
+  document.querySelectorAll(".progress li")[3].className = "d"; $("#stepLbl").textContent = "Step 5 of 6: we're upgrading your account";
+  if (already) $("#okText").textContent = "Your account has already been upgraded. Check your email for your ambassador code and next steps.";
+  scrollTo({ top: 0, behavior: "smooth" });
+};
+
+f.addEventListener("submit", async e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(f));
+  if (!/^\S+@\S+\.\S+$/.test(d.hubEmail || "")) return show(false, "Please enter the email on your Study Hub account.");
+  if (!String(d.hubName || "").trim()) return show(false, "Please enter the name on your Study Hub account.");
+  if (!f.verified.checked) return show(false, "Please finish signing up and verifying your email on the Study Hub first.");
+  if (!C.endpoint) return finish(false); // preview only
+  if (!ref || !t) return show(false, "This link is incomplete. Please tap the Done button in your email again.");
+  const btn = f.querySelector("button"); btn.disabled = true; const label = btn.textContent; btn.textContent = "Sending…";
+  try {
+    const res = await fetch(C.endpoint, { method: "POST", body: JSON.stringify({ type: "account", ref, t, hubEmail: d.hubEmail.trim(), hubName: d.hubName.trim(), note: d.note || "" }) });
+    const out = await res.json();
+    out.ok ? finish(out.already) : show(false, out.error || "Something went wrong. Please try again.");
+  } catch (err) {
+    show(false, "We couldn't send that. Check your connection and try again.");
+  } finally { btn.disabled = false; btn.textContent = label; }
+});
+}
+</script>
+</body>
+</html>
