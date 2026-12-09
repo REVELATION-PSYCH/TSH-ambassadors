@@ -1,3 +1,53 @@
-# TSH Ambassadors
+# TSH Ambassador Hub
 
 The public site for the Transcended Study Hub Ambassador Program, planned for `ambassadors.transcendedstudyhub.com`.
+
+It's a static site (plain HTML, CSS and JavaScript, no build step) with a Google Apps Script backend that stores everything in a Google Sheet and sends branded emails.
+
+## Pages
+
+| File | What it is |
+|---|---|
+| `index.html` | Landing page: program, how to join, earnings, training, resources, application form, withdrawal form, FAQ |
+| `terms.html` | Full Ambassador Terms and Conditions |
+| `done.html` | "Done" page ambassadors reach from their email to confirm their Study Hub account |
+| `account.html` | "My account": the live Study Hub dashboard inside the ambassador app shell (installable on phones) |
+| `manifest.webmanifest`, `sw.js` | Lets ambassadors install the hub as a phone app |
+| `assets/config.js` | Settings: form endpoint, Hub dashboard URL, contact details |
+| `assets/site.css` | Shared styles (TSH brand) |
+| `Code.gs` | Google Apps Script backend (not served; paste into the Sheet) |
+
+## Setup
+
+1. **Backend.** Open the Google Sheet *TSH Ambassador Hub – Applications & Withdrawals* (Drive › TSH RESOURCES) › Extensions › Apps Script. Paste `Code.gs`, save, run `setup()` once, then Deploy › New deployment › Web app (Execute as: Me, Access: Anyone).
+2. **Config.** Put the web app URL in `endpoint` in `assets/config.js`, and the ambassador dashboard link in `hubDashboardUrl`.
+3. **Host.** Serve the folder on the subdomain over HTTPS (Cloudflare Pages, Netlify, GitHub Pages or any static host). Don't serve `Code.gs` or this README; they're harmless, but they aren't needed.
+4. **Test.** Run `sendTestEmails()` in Apps Script, submit a test application, then open `/account.html`.
+
+## The flow
+
+1. An ambassador applies on the site. The application is saved to the Sheet, and an email goes to Lusa and Isaac, copying Cathy and Revelation.
+2. The applicant gets a branded email with a link to create a normal Study Hub account and a **Done** button.
+3. **Done** opens `done.html`, where they confirm their Hub account. The team is emailed "Upgrade needed".
+4. The team upgrades the account on the Hub, types the ambassador code in the Sheet and sets Status to **Upgraded**. The ambassador gets a welcome email and can now request withdrawals, and the team gets an "Approved, account ready" email.
+5. Withdrawal requests go to Cathy (cc Revelation). The ambassador is told they'll hear back within 1 business day. When Cathy sets Status to **Paid** or **Rejected**, the ambassador and the team are emailed.
+
+Every email sent is recorded in the Sheet's **Email log** tab.
+
+## "My account"
+
+By default (`embedHub: false` in `assets/config.js`), `account.html` is an app-style launcher: a button that opens the live Hub dashboard, plus Withdraw, Resources, Training and Terms. To show the Hub *inside* the page instead, the Hub has to allow being embedded:
+
+```
+Content-Security-Policy: frame-ancestors 'self' https://ambassadors.transcendedstudyhub.com
+```
+
+This also means removing any `X-Frame-Options: DENY/SAMEORIGIN`. Then set `embedHub: true`, and `embedConfirmed: true` once the dashboard shows.
+
+## Payout rules shown on the site
+
+- Minimum withdrawal K100
+- 14-day validation period
+- Paid within 1 business day of a request
+- K500+ paid automatically at month end
+- Mobile money only, with standard fees covered by TSH
