@@ -22,6 +22,13 @@
  *     - Cathy pays, sets Status to Paid (or Rejected) -> ambassador and team are emailed
  *  Every email sent is recorded in the "Email log" sheet.
  *
+ * ADMIN DASHBOARD (admin.html on the hub site)
+ *  Admins sign in with their email and a password, then see applications, withdrawals and
+ *  ambassadors, and can approve, decline, mark paid or reject without opening the sheet.
+ *  Set each admin's password once: in the editor run, for example,
+ *    setAdminPassword('cathymud22@gmail.com', 'a-strong-password')
+ *  Only emails listed in CONFIG.ADMINS can sign in.
+ *
  * SETUP (about 10 minutes, once)
  *  1. Open the sheet > Extensions > Apps Script. Paste this file into Code.gs. Save.
  *  2. Check SITE_URL below matches where the hub site is hosted.
@@ -44,8 +51,11 @@ const CONFIG = {
     applications: { to: ['lusa', 'isaac'], cc: ['cathy', 'revelation'] },  // applications, upgrades, approvals
     withdrawals:  { to: ['cathy'],         cc: ['revelation'] }            // withdrawals, payouts, month end
   },
+  // Who can sign in to the admin dashboard (keys from PEOPLE)
+  ADMINS: ['revelation', 'cathy', 'lusa', 'isaac'],
   SITE_URL: 'https://ambassadors.transcendedstudyhub.com', // the hub site (no trailing slash)
   HUB_URL: 'https://transcendedstudyhub.com/',
+  HUB_ADMIN_URL: 'https://admin.transcendedstudyhub.com/', // where payouts and upgrades are recorded on the Hub
   LOGO_FILE_ID: '1tfOEANP3PKeaNgcB6q3HuUqwxB-SedFD',        // tsh-email-logo.png in TSH RESOURCES
   CONTACT_WHATSAPP: '+260 97 000 0000',                     // <- edit
   ORG: 'Transcended Study Hub',
@@ -57,12 +67,12 @@ const CONFIG = {
 const SHEETS = {
   apps: { name: 'Applications', headers: ['Ref','Submitted','Status','Full name','Email','Phone','Institution','Town','Province','Channels','Why','Network','Mobile money no.','Name on mobile money','Hub account email','Name on Hub account','Account confirmed on','Ambassador code','Upgraded on','Notes from ambassador','Admin notes'] },
   amb:  { name: 'Ambassadors',  headers: ['Code','Full name','Phone','Email','Hub account email','Network','Mobile money no.','Name on mobile money','Active','Joined','Application ref'] },
-  wd:   { name: 'Withdrawals',  headers: ['Ref','Requested','Type','Status','Code','Name','Phone','Email','Amount (K)','Network','Mobile money no.','Name on mobile money','Due by','Paid on','Payment ref','Reason (if rejected)','Handled by'] },
+  wd:   { name: 'Withdrawals',  headers: ['Ref','Requested','Type','Status','Code','Name','Phone','Email','Amount (K)','Network','Mobile money no.','Name on mobile money','Due by','Paid on','Payment ref','Reason (if rejected)','Handled by','Marked paid on Hub'] },
   log:  { name: 'Email log',    headers: ['Sent','To','Cc','Subject','Result'] }
 };
 // Applications column numbers (1-based)
 const A = { REF:1, DATE:2, STATUS:3, NAME:4, EMAIL:5, PHONE:6, INST:7, TOWN:8, PROV:9, CHAN:10, WHY:11, NET:12, MM:13, MMNAME:14, HUBEMAIL:15, HUBNAME:16, CONFIRMED:17, CODE:18, UPGRADED:19, AMBNOTE:20 };
-const W = { STATUS:4, PAIDON:14, PAYREF:15, REASON:16, BY:17 };
+const W = { STATUS:4, PAIDON:14, PAYREF:15, REASON:16, BY:17, HUB:18 };
 
 /* =================== setup =================== */
 function setup() {
@@ -70,12 +80,10 @@ function setup() {
   ss.setSpreadsheetTimeZone(CONFIG.TZ);
   Object.values(SHEETS).forEach(def => {
     const sh = ss.getSheetByName(def.name) || ss.insertSheet(def.name);
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(def.headers);
-      sh.getRange(1, 1, 1, def.headers.length).setFontWeight('bold').setBackground('#6d28d9').setFontColor('#ffffff');
-      sh.setFrozenRows(1);
-      sh.setColumnWidths(1, def.headers.length, 150);
-    }
+    const fresh = sh.getLastRow() === 0;
+    sh.getRange(1, 1, 1, def.headers.length).setValues([def.headers])
+      .setFontWeight('bold').setBackground('#6d28d9').setFontColor('#ffffff');
+    if (fresh) { sh.setFrozenRows(1); sh.setColumnWidths(1, def.headers.length, 150); }
   });
   const s1 = ss.getSheetByName('Sheet1'); if (s1 && s1.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(s1);
 
@@ -108,7 +116,7 @@ function setup() {
   // triggers (safe to re-run)
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('onStatusEdit').forSpreadsheet(ss).onEdit().create();
-  ScriptApp.newTrigger('monthEndCheck').timeBased().everyDays(1).atHour(8).create();
+  ScriptApp.newTrigger('dailyCheck').timeBased().everyDays(1).atHour(8).create();
   Logger.log('Setup complete.');
 }
 
@@ -122,6 +130,7 @@ function doPost(e) {
     if (d.type === 'application') return json(handleApplication(d));
     if (d.type === 'account') return json(handleAccountDone(d));
     if (d.type === 'withdrawal') return json(handleWithdrawal(d));
+    if (d.type === 'admin') return json(handleAdmin(d));
     return json({ ok: false, error: 'Unknown request.' });
   } catch (err) {
     console.error(err);
@@ -248,8 +257,14 @@ function handleWithdrawal(d) {
     title: `Withdrawal request: K${amount}`,
     body: `
       ${table([['Reference', ref], ['Ambassador', `${amb.name} (${code})`], ['Amount', `K${amount}`], ['Pay to', `${amb.network} ${amb.mm}`], ['Name on number', amb.mmName], ['Pay by', fmt(due)]])}
-      <p><b>To do:</b> check the validated balance on the Hub admin view, send the money, then set Status to <b>Paid</b> and add the payment reference.</p>
-      ${button('Open the sheet', sheetUrl())}`
+      <p><b>To do:</b></p>
+      <ol style="padding-left:20px;margin:0 0 8px">
+        <li>Check the validated balance on the <a href="${CONFIG.HUB_ADMIN_URL}" style="color:#6d28d9">Hub admin</a>.</li>
+        <li>Send the money to the number above.</li>
+        <li><b>Mark the payout as paid on the Hub admin</b>, so their balance updates.</li>
+        <li>Mark it paid on the admin dashboard, with the payment reference. The ambassador is emailed automatically.</li>
+      </ol>
+      ${button('Open the admin dashboard', CONFIG.SITE_URL + '/admin.html')}`
   }));
   if (amb.email) send(amb.email, `Withdrawal request received: K${amount}`, layout({
     preheader: `We'll pay you by ${fmt(due)}.`,
@@ -267,91 +282,142 @@ function handleWithdrawal(d) {
   return { ok: true, ref };
 }
 
-/* =================== 3 & 4. status changes in the sheet =================== */
+/* =================== 3 & 4. status changes (sheet or admin dashboard) =================== */
 function onStatusEdit(e) {
   const sh = e.range.getSheet(), row = e.range.getRow(), col = e.range.getColumn();
   if (row < 2 || e.range.getNumRows() > 1 || e.range.getNumColumns() > 1) return;
   const val = String(e.value || ''), user = Session.getActiveUser().getEmail();
 
   if (sh.getName() === SHEETS.apps.name && col === A.STATUS) {
-    const v = sh.getRange(row, 1, 1, SHEETS.apps.headers.length).getValues()[0];
-    const name = v[A.NAME - 1], email = v[A.EMAIL - 1], code = String(v[A.CODE - 1]).trim().toUpperCase();
     if (val === 'Upgraded') {
+      const code = String(sh.getRange(row, A.CODE).getValue()).trim();
       if (!code) {
         e.range.setValue(e.oldValue || 'Account created');
         SpreadsheetApp.getActive().toast('Type their ambassador code in the "Ambassador code" column first, then set Status to Upgraded.', 'Code missing', 8);
         return;
       }
-      sh.getRange(row, A.CODE).setValue(code);
-      sh.getRange(row, A.UPGRADED).setValue(new Date());
-      if (!findAmbassador(code)) sheet('amb').appendRow([code, name, v[A.PHONE - 1], email, v[A.HUBEMAIL - 1] || email, v[A.NET - 1], v[A.MM - 1], v[A.MMNAME - 1], 'Yes', new Date(), v[A.REF - 1]]);
-      send(email, `Welcome to the TSH Ambassador Program, ${firstRaw(name)}!`, layout({
-        preheader: 'Your Ambassador account is ready. Here is how to get started.',
-        title: `You're officially a TSH Ambassador`,
-        body: `
-          <p>Your Study Hub account has been upgraded to an <b>Ambassador account</b>.</p>
-          ${codeBox(code)}
-          ${stepBox(1, 'Watch the two lessons', 'Sign in, open <b>Ambassadors</b> on your dashboard and tap <b>Preview</b>: <i>TSH Student Experience</i> and <i>Ambassador Account Setup</i>.')}
-          ${stepBox(2, 'Set up your code', 'Customise your code on your ambassador dashboard and get familiar with referral tracking.')}
-          ${stepBox(3, 'Share and earn', 'Share your code honestly. Always say you\'re a TSH Ambassador when you post it publicly.')}
-          ${button('Open my ambassador account', CONFIG.SITE_URL + '/account.html')}
-          ${infoBox('Tip', 'Add <b>TSH Ambassadors</b> to your home screen from that page, so your account, withdrawals and resources are one tap away.')}
-          ${infoBox('Getting paid', `Commissions can be withdrawn 14 days after a student's first payment, from K100, to your mobile money number. Request withdrawals on the <a href="${CONFIG.SITE_URL}/#withdraw" style="color:#6d28d9">Ambassador Hub</a>.`)}`
-      }));
-      notify('applications', `Approved: ${name} is now a TSH Ambassador (${code})`, {
-        preheader: `${name}'s account is ready and they've been sent their welcome email.`,
-        title: 'Approved: ambassador account ready',
-        body: `
-          <p><b>${esc(name)}</b>'s Study Hub account has been upgraded and the welcome email has been sent.</p>
-          ${table([['Reference', v[A.REF - 1]], ['Ambassador code', code], ['Hub account', v[A.HUBEMAIL - 1] || email], ['Phone', v[A.PHONE - 1]], ['Institution', v[A.INST - 1]], ['Payout number', `${v[A.NET - 1]} ${v[A.MM - 1]}`], ['Approved by', user || '-']])}
-          <p>They're now on the Ambassadors sheet and can request withdrawals.</p>
-          ${button('Open the sheet', sheetUrl())}`
-      });
+      const email = approveApplication(row, code, user);
       SpreadsheetApp.getActive().toast(`Welcome email sent to ${email}`, 'Upgraded', 5);
     }
-    if (val === 'Declined') {
-      send(email, 'About your TSH Ambassador application', layout({
-        title: `Thank you, ${firstName(name)}`,
-        body: `<p>Thank you for your interest in the TSH Ambassador Program. We're not able to take your application forward right now.</p><p>You're welcome to apply again in future, and you can keep using your Study Hub account as a student.</p>`
-      }));
-      notify('applications', `Declined: ${name}'s application`, {
-        title: 'Application declined',
-        body: `<p><b>${esc(name)}</b>'s application (${esc(v[A.REF - 1])}) was marked Declined${user ? ` by ${esc(user)}` : ''}, and they've been told.</p>`
-      });
-    }
+    if (val === 'Declined') declineApplication(row, user);
   }
-
   if (sh.getName() === SHEETS.wd.name && col === W.STATUS) {
-    const r = sh.getRange(row, 1, 1, SHEETS.wd.headers.length).getValues()[0];
-    const ref = r[0], name = r[5], email = r[7], amount = r[8], payRef = r[W.PAYREF - 1], reason = r[W.REASON - 1];
-    if (val === 'Paid') {
-      if (!r[W.PAIDON - 1]) sh.getRange(row, W.PAIDON).setValue(new Date());
-      sh.getRange(row, W.BY).setValue(user);
-      if (email) send(email, `Paid: K${amount} is on its way`, layout({
-        preheader: `K${amount} has been sent to your mobile money.`,
-        title: 'Your withdrawal has been paid',
-        body: `${bigAmount(amount, 'paid')}${table([['Reference', ref], ['Paid to', `${r[9]} ${mask(r[10])}`], ['Payment reference', payRef || '-']])}<p>Thank you for helping students study with direction, ${firstName(name)}.</p>`
-      }));
-      notify('withdrawals', `Paid: K${amount} to ${name}`, {
-        title: 'Withdrawal paid',
-        body: `${table([['Reference', ref], ['Ambassador', `${name} (${r[4]})`], ['Amount', `K${amount}`], ['Paid to', `${r[9]} ${r[10]}`], ['Payment reference', payRef || '-'], ['Marked paid by', user || '-']])}<p>The ambassador has been sent their confirmation.</p>`
-      });
-    }
-    if (val === 'Rejected') {
-      sh.getRange(row, W.BY).setValue(user);
-      if (email) send(email, 'About your withdrawal request', layout({
-        title: "We couldn't process your request",
-        body: `<p>We couldn't process your request for <b>K${amount}</b> (ref ${ref}).</p>${reason ? infoBox('Reason', esc(reason)) : ''}<p>Please check your validated balance on your ambassador dashboard, or reply to this email if you have questions.</p>`
-      }));
-      notify('withdrawals', `Rejected: K${amount} withdrawal for ${name}`, {
-        title: 'Withdrawal rejected',
-        body: `${table([['Reference', ref], ['Ambassador', `${name} (${r[4]})`], ['Amount', `K${amount}`], ['Reason', reason || '-'], ['Marked by', user || '-']])}<p>The ambassador has been told.</p>`
-      });
-    }
+    if (val === 'Paid') markWithdrawalPaid(row, '', user);
+    if (val === 'Rejected') rejectWithdrawal(row, '', user);
   }
 }
 
-/* =================== month end =================== */
+/** Approve: record the code, add to Ambassadors, welcome email, tell the team. Returns the ambassador's email. */
+function approveApplication(row, code, user) {
+  const sh = sheet('apps');
+  code = String(code).trim().toUpperCase();
+  sh.getRange(row, A.CODE).setValue(code);
+  sh.getRange(row, A.STATUS).setValue('Upgraded');
+  sh.getRange(row, A.UPGRADED).setValue(new Date());
+  const v = sh.getRange(row, 1, 1, SHEETS.apps.headers.length).getValues()[0];
+  const name = v[A.NAME - 1], email = v[A.EMAIL - 1];
+  if (!findAmbassador(code)) sheet('amb').appendRow([code, name, v[A.PHONE - 1], email, v[A.HUBEMAIL - 1] || email, v[A.NET - 1], v[A.MM - 1], v[A.MMNAME - 1], 'Yes', new Date(), v[A.REF - 1]]);
+  send(email, `Welcome to the TSH Ambassador Program, ${firstRaw(name)}!`, layout({
+    preheader: 'Your Ambassador account is ready. Here is how to get started.',
+    title: `You're officially a TSH Ambassador`,
+    body: `
+      <p>Your Study Hub account has been upgraded to an <b>Ambassador account</b>.</p>
+      ${codeBox(code)}
+      ${stepBox(1, 'Watch the two lessons', 'Sign in, open <b>Ambassadors</b> on your dashboard and tap <b>Preview</b>: <i>TSH Student Experience</i> and <i>Ambassador Account Setup</i>.')}
+      ${stepBox(2, 'Set up your code', 'Customise your code on your ambassador dashboard and get familiar with referral tracking.')}
+      ${stepBox(3, 'Share and earn', 'Share your code honestly. Always say you\'re a TSH Ambassador when you post it publicly.')}
+      ${button('Open my ambassador account', CONFIG.SITE_URL + '/account.html')}
+      ${infoBox('Tip', 'Add <b>TSH Ambassadors</b> to your home screen from that page, so your account, withdrawals and resources are one tap away.')}
+      ${infoBox('Getting paid', `Commissions can be withdrawn 14 days after a student's first payment, from K100, to your mobile money number. Request withdrawals on the <a href="${CONFIG.SITE_URL}/#withdraw" style="color:#6d28d9">Ambassador Hub</a>.`)}`
+  }));
+  notify('applications', `Approved: ${name} is now a TSH Ambassador (${code})`, {
+    preheader: `${name}'s account is ready and they've been sent their welcome email.`,
+    title: 'Approved: ambassador account ready',
+    body: `
+      <p><b>${esc(name)}</b>'s Study Hub account has been upgraded and the welcome email has been sent.</p>
+      ${table([['Reference', v[A.REF - 1]], ['Ambassador code', code], ['Hub account', v[A.HUBEMAIL - 1] || email], ['Phone', v[A.PHONE - 1]], ['Institution', v[A.INST - 1]], ['Payout number', `${v[A.NET - 1]} ${v[A.MM - 1]}`], ['Approved by', user || '-']])}
+      <p>They're now on the Ambassadors list and can request withdrawals.</p>
+      ${button('Open the admin dashboard', CONFIG.SITE_URL + '/admin.html')}`
+  });
+  return email;
+}
+
+function declineApplication(row, user) {
+  const sh = sheet('apps');
+  sh.getRange(row, A.STATUS).setValue('Declined');
+  const v = sh.getRange(row, 1, 1, SHEETS.apps.headers.length).getValues()[0];
+  const name = v[A.NAME - 1], email = v[A.EMAIL - 1];
+  send(email, 'About your TSH Ambassador application', layout({
+    title: `Thank you, ${firstName(name)}`,
+    body: `<p>Thank you for your interest in the TSH Ambassador Program. We're not able to take your application forward right now.</p><p>You're welcome to apply again in future, and you can keep using your Study Hub account as a student.</p>`
+  }));
+  notify('applications', `Declined: ${name}'s application`, {
+    title: 'Application declined',
+    body: `<p><b>${esc(name)}</b>'s application (${esc(v[A.REF - 1])}) was marked Declined${user ? ` by ${esc(user)}` : ''}, and they've been told.</p>`
+  });
+}
+
+function markWithdrawalPaid(row, payRef, user, hubMarked) {
+  const sh = sheet('wd');
+  sh.getRange(row, W.STATUS).setValue('Paid');
+  if (payRef) sh.getRange(row, W.PAYREF).setValue(clean(payRef));
+  if (!sh.getRange(row, W.PAIDON).getValue()) sh.getRange(row, W.PAIDON).setValue(new Date());
+  sh.getRange(row, W.BY).setValue(user || '');
+  if (hubMarked) sh.getRange(row, W.HUB).setValue('Yes');
+  const r = sh.getRange(row, 1, 1, SHEETS.wd.headers.length).getValues()[0];
+  const ref = r[0], name = r[5], email = r[7], amount = r[8], pr = r[W.PAYREF - 1];
+  if (email) send(email, `Paid: K${amount} is on its way`, layout({
+    preheader: `K${amount} has been sent to your mobile money.`,
+    title: 'Your withdrawal has been paid',
+    body: `${bigAmount(amount, 'paid')}${table([['Reference', ref], ['Paid to', `${r[9]} ${mask(r[10])}`], ['Payment reference', pr || '-']])}<p>Thank you for helping students study with direction, ${firstName(name)}.</p>`
+  }));
+  notify('withdrawals', `Paid: K${amount} to ${name}`, {
+    title: 'Withdrawal paid',
+    body: `${table([['Reference', ref], ['Ambassador', `${name} (${r[4]})`], ['Amount', `K${amount}`], ['Paid to', `${r[9]} ${r[10]}`], ['Payment reference', pr || '-'], ['Marked paid on Hub', hubMarked ? 'Yes' : 'Not confirmed'], ['Marked paid by', user || '-']])}
+      ${hubMarked ? '' : `<p><b>Reminder:</b> mark this payout as paid on the <a href="${CONFIG.HUB_ADMIN_URL}" style="color:#6d28d9">Hub admin</a> too, so the ambassador's balance updates.</p>`}
+      <p>The ambassador has been sent their confirmation.</p>`
+  });
+}
+
+function rejectWithdrawal(row, reason, user) {
+  const sh = sheet('wd');
+  sh.getRange(row, W.STATUS).setValue('Rejected');
+  if (reason) sh.getRange(row, W.REASON).setValue(clean(reason));
+  sh.getRange(row, W.BY).setValue(user || '');
+  const r = sh.getRange(row, 1, 1, SHEETS.wd.headers.length).getValues()[0];
+  const ref = r[0], name = r[5], email = r[7], amount = r[8], why = r[W.REASON - 1];
+  if (email) send(email, 'About your withdrawal request', layout({
+    title: "We couldn't process your request",
+    body: `<p>We couldn't process your request for <b>K${amount}</b> (ref ${ref}).</p>${why ? infoBox('Reason', esc(why)) : ''}<p>Please check your validated balance on your ambassador dashboard, or reply to this email if you have questions.</p>`
+  }));
+  notify('withdrawals', `Rejected: K${amount} withdrawal for ${name}`, {
+    title: 'Withdrawal rejected',
+    body: `${table([['Reference', ref], ['Ambassador', `${name} (${r[4]})`], ['Amount', `K${amount}`], ['Reason', why || '-'], ['Marked by', user || '-']])}<p>The ambassador has been told.</p>`
+  });
+}
+
+/* =================== daily reminders + month end =================== */
+function dailyCheck() {
+  remindPendingWithdrawals();
+  monthEndCheck();
+}
+
+/** Every weekday morning: remind the withdrawals team about requests still waiting. */
+function remindPendingWithdrawals() {
+  const day = new Date().getDay();
+  if (day === 0 || day === 6) return;
+  const rows = sheet('wd').getDataRange().getValues().slice(1).filter(r => r[W.STATUS - 1] === 'Pending');
+  if (!rows.length) return;
+  const now = new Date(), overdue = rows.filter(r => r[12] && new Date(r[12]) < now).length;
+  const total = rows.reduce((t, r) => t + Number(r[8] || 0), 0);
+  notify('withdrawals', `${rows.length} withdrawal${rows.length > 1 ? 's' : ''} waiting (K${total})${overdue ? `, ${overdue} overdue` : ''}`, {
+    title: 'Withdrawals waiting to be paid',
+    body: `${table(rows.map(r => [`${r[5]} (${r[4]})`, `K${r[8]} to ${r[9]} ${r[10]}, due ${r[12] ? fmt(new Date(r[12])) : '-'}`]))}
+      <p>After paying, remember to <b>mark each payout as paid on the <a href="${CONFIG.HUB_ADMIN_URL}" style="color:#6d28d9">Hub admin</a></b> as well as on the admin dashboard.</p>
+      ${button('Open the admin dashboard', CONFIG.SITE_URL + '/admin.html')}`
+  });
+}
+
 function monthEndCheck() {
   const today = new Date(), tomorrow = new Date(today.getTime() + 86400000);
   if (tomorrow.getDate() !== 1) return;
@@ -388,6 +454,79 @@ function sendTestEmails() {
     `<p>Your reference is <b>${ref}</b>.</p>${stepBox(1, 'Create your free Study Hub account', 'Sign up as a normal student.')}${button('Open the Study Hub', CONFIG.HUB_URL)}${stepBox(2, 'Tap Done', 'Confirm your account.')}${button("Done, I've created my account", doneLink(ref), true)}` }));
   send(to, '[Test] Welcome', layout({ title: "You're officially a TSH Ambassador", body: `${codeBox('TSH-MWAPE')}${button('Sign in to the Study Hub', CONFIG.HUB_URL)}` }));
   send(to, '[Test] Paid', layout({ title: 'Your withdrawal has been paid', body: `${bigAmount(250, 'paid')}${table([['Reference', 'WD-TEST'], ['Paid to', 'Airtel Money ••••4567']])}` }));
+}
+
+/* =================== admin dashboard API =================== */
+function handleAdmin(d) {
+  if (d.action === 'login') return adminLogin(d.email, d.password);
+  const me = verifyToken(d.token);
+  if (!me) return { ok: false, auth: true, error: 'Your session has ended. Please sign in again.' };
+  const who = me.email;
+  if (d.action === 'data') return adminData(me);
+  if (d.action === 'approve') {
+    const row = findRow(sheet('apps'), clean(d.ref)); if (!row) return { ok: false, error: 'Application not found.' };
+    const code = clean(d.code).toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)) return { ok: false, error: 'Enter a valid ambassador code (letters, numbers, - or _).' };
+    const taken = findAmbassador(code);
+    if (taken && taken.email !== String(sheet('apps').getRange(row, A.EMAIL).getValue())) return { ok: false, error: `The code ${code} already belongs to ${taken.name}.` };
+    approveApplication(row, code, who); return { ok: true };
+  }
+  if (d.action === 'decline') {
+    const row = findRow(sheet('apps'), clean(d.ref)); if (!row) return { ok: false, error: 'Application not found.' };
+    declineApplication(row, who); return { ok: true };
+  }
+  if (d.action === 'paid' || d.action === 'reject') {
+    const sh = sheet('wd'), row = findRow(sh, clean(d.ref)); if (!row) return { ok: false, error: 'Withdrawal not found.' };
+    if (sh.getRange(row, W.STATUS).getValue() !== 'Pending') return { ok: false, error: 'This request has already been handled.' };
+    if (d.action === 'paid') { if (!clean(d.payRef)) return { ok: false, error: 'Add the payment reference.' }; markWithdrawalPaid(row, d.payRef, who, !!d.hubMarked); }
+    else { if (!clean(d.reason)) return { ok: false, error: 'Add a reason for the ambassador.' }; rejectWithdrawal(row, d.reason, who); }
+    return { ok: true };
+  }
+  return { ok: false, error: 'Unknown action.' };
+}
+
+function adminData(me) {
+  const rows = key => { const sh = sheet(key); return sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, SHEETS[key].headers.length).getValues(); };
+  const iso = v => v instanceof Date ? v.toISOString() : (v ? String(v) : '');
+  const obj = (key, r) => Object.fromEntries(SHEETS[key].headers.map((h, i) => [h, iso(r[i])]));
+  const apps = rows('apps').filter(r => r[0]).map(r => obj('apps', r)).reverse();
+  const wds = rows('wd').filter(r => r[0]).map(r => obj('wd', r)).reverse();
+  const ambs = rows('amb').filter(r => r[0]).map(r => obj('amb', r));
+  return { ok: true, me: me.name, apps, wds, ambs, hubAdminUrl: CONFIG.HUB_ADMIN_URL, sheetUrl: sheetUrl() };
+}
+
+/** Run once per admin from the editor: setAdminPassword('name@example.com', 'a-strong-password') */
+function setAdminPassword(email, password) {
+  email = String(email).trim().toLowerCase();
+  if (!adminByEmail(email)) throw new Error(email + ' is not in CONFIG.ADMINS / PEOPLE.');
+  if (String(password).length < 8) throw new Error('Use at least 8 characters.');
+  const salt = Utilities.getUuid();
+  PropertiesService.getScriptProperties().setProperty('PW_' + email, salt + ':' + hashPw(salt, password));
+  Logger.log('Password set for ' + email);
+}
+function adminByEmail(email) {
+  const k = CONFIG.ADMINS.find(k => CONFIG.PEOPLE[k] && CONFIG.PEOPLE[k].email.toLowerCase() === email);
+  return k ? CONFIG.PEOPLE[k] : null;
+}
+function hashPw(salt, pw) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + pw, Utilities.Charset.UTF_8)); }
+function adminLogin(email, password) {
+  email = String(email || '').trim().toLowerCase();
+  const cache = CacheService.getScriptCache(), key = 'fail_' + email, fails = Number(cache.get(key) || 0);
+  if (fails >= 5) return { ok: false, error: 'Too many attempts. Try again in 15 minutes.' };
+  const person = adminByEmail(email), stored = PropertiesService.getScriptProperties().getProperty('PW_' + email);
+  const good = person && stored && (() => { const [salt, h] = stored.split(':'); return hashPw(salt, String(password || '')) === h; })();
+  if (!good) { cache.put(key, String(fails + 1), 900); return { ok: false, error: 'Email or password is incorrect.' }; }
+  cache.remove(key);
+  const exp = Date.now() + 12 * 3600 * 1000, payload = Utilities.base64EncodeWebSafe(email + '|' + exp);
+  return { ok: true, token: payload + '.' + sign('admin|' + payload), name: person.name };
+}
+function verifyToken(t) {
+  const [payload, sig] = String(t || '').split('.');
+  if (!payload || sig !== sign('admin|' + payload)) return null;
+  const [email, exp] = Utilities.newBlob(Utilities.base64DecodeWebSafe(payload)).getDataAsString().split('|');
+  if (Date.now() > Number(exp)) return null;
+  const person = adminByEmail(email);
+  return person ? { email, name: person.name } : null;
 }
 
 /* =================== branded email building blocks =================== */
