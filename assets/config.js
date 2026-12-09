@@ -1,7 +1,7 @@
 /* Shared settings for every page of the Ambassador Hub.
    endpoint: paste the Apps Script Web app URL here after deploying Code.gs. */
 window.TSH_CONFIG = {
-  endpoint: "",
+  endpoint: "https://script.google.com/macros/s/AKfycbzDPg82rKTOGnJIBsmxG4Eln4xlQuNhHOVjkLvFXXUHM8d6udCCfRWOszcztaeWrMtyvQ/exec",
   hubUrl: "https://transcendedstudyhub.com/",
   // Hub admin, where the team upgrades accounts and records payouts (linked from the admin dashboard)
   hubAdminUrl: "https://admin.transcendedstudyhub.com/",
