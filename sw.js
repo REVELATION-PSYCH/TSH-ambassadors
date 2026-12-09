@@ -1,6 +1,6 @@
 /* TSH Ambassadors: keeps the app shell available offline; always tries the network first. */
 const CACHE = "tsh-amb-v1";
-const SHELL = ["./", "index.html", "account.html", "terms.html", "assets/site.css", "assets/config.js", "assets/tsh-mark.png", "assets/icon-192.png"];
+const SHELL = ["./", "index.html", "account.html", "terms.html", "assets/site.css", "assets/config.js", "assets/tsh-mark.svg", "assets/icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener("fetch", e => {
