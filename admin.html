@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin | TSH Ambassadors</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/config.js"></script>
+<style>
+[hidden]{display:none!important}
+body{background:var(--bg2)}
+.aTop{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.aTop .wrap{display:flex;align-items:center;gap:12px;height:64px}
+.aTop .brand b{font-size:15px}
+.who{color:var(--mute);font-size:14px;white-space:nowrap}
+.tools{display:flex;gap:8px;align-items:center}
+.tools .btn{min-height:40px;padding:0 14px;font-size:14px}
+.login{min-height:calc(100vh - 64px);display:grid;place-items:center;padding:32px 20px}
+.login form{width:min(420px,100%)}
+.login h1{font-size:28px;margin-bottom:6px}
+.preview{background:var(--moneySoft);color:var(--money);border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600;margin:16px 0 0}
+main.dash{padding:28px 0 64px}
+.banner{display:flex;gap:14px;align-items:flex-start;background:var(--moneySoft);border:1px solid color-mix(in srgb,var(--money) 25%,transparent);border-radius:var(--r);padding:16px 18px;margin-bottom:20px;font-size:15px;color:var(--ink2)}
+.banner b{color:var(--ink)}
+.banner a{font-weight:600}
+.kpiRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:24px}
+.k{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.k span{display:block;color:var(--mute);font-size:13px}
+.k b{font:800 28px/1.15 "Plus Jakarta Sans",sans-serif;letter-spacing:-.02em}
+.k b.m{color:var(--money)}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;overflow-x:auto}
+.tabs button{border:0;background:transparent;font:600 14px Inter,sans-serif;color:var(--ink2);padding:9px 14px;border-radius:9px;cursor:pointer;white-space:nowrap;min-height:40px}
+.tabs button.on{background:var(--brand);color:#fff}
+.tabs i{font-style:normal;opacity:.75;margin-left:4px}
+.bar input,.bar select{min-height:44px;width:auto;flex:1 1 200px;max-width:320px}
+.bar select{flex:0 1 180px}
+.items{display:grid;gap:12px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.iHead{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.iHead h3{margin:0;font-size:17px}
+.iHead p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.amt{font:800 24px "Plus Jakarta Sans",sans-serif;color:var(--money);white-space:nowrap}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.b-New,.b-Pending{background:var(--moneySoft);color:var(--money)}
+.b-Account{background:var(--brandSoft);color:var(--brandInk)}
+.b-Upgraded,.b-Paid,.b-Yes{background:var(--okSoft);color:var(--ok)}
+.b-Declined,.b-Rejected,.b-No{background:var(--bg2);color:var(--mute)}
+.b-Overdue{background:var(--badSoft);color:var(--bad)}
+.facts2{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 18px;margin:14px 0 0;font-size:14px}
+.facts2 div span{display:block;color:var(--mute);font-size:12px}
+.facts2 div b{font-weight:600;word-break:break-word}
+.payto{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bg2);border-radius:12px;padding:10px 12px;margin-top:14px;font-size:15px}
+.payto b{font-size:17px;letter-spacing:.02em}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.acts .btn{min-height:42px;padding:0 16px;font-size:14px}
+.btn.danger{background:var(--card);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent)}
+details.more{border:0;margin-top:10px}
+details.more summary{padding:6px 0;font:600 14px Inter,sans-serif;color:var(--brandInk);justify-content:flex-start}
+details.more summary::after{display:none}
+.empty{text-align:center;color:var(--mute);padding:48px 20px;background:var(--card);border:1px dashed var(--line2);border-radius:var(--r)}
+.dlg{position:fixed;inset:0;z-index:50;background:rgba(12,16,36,.45);display:none;place-items:center;padding:20px}
+.dlg.on{display:grid}
+.dlg form{width:min(480px,100%);box-shadow:var(--shadowLg)}
+.dlg h2{font-size:22px;margin-bottom:6px}
+.dlg .acts{justify-content:flex-end}
+.dlg .acts .btn{width:auto;margin-top:0;min-height:46px;font-size:15px}
+.hubLink{display:inline-flex;gap:6px;align-items:center;font-weight:600}
+.toastA{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;font-size:14px;transition:all .25s;z-index:60;max-width:calc(100% - 24px)}
+.toastA.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:860px){.kpiRow{grid-template-columns:repeat(2,minmax(0,1fr))}.who{display:none}}
+@media (max-width:560px){.tools .lbl{display:none}.bar input,.bar select{max-width:none}.item{padding:16px}}
+</style>
+</head>
+<body>
+
+<header class="aTop">
+  <div class="wrap">
+    <a class="brand" href="admin.html"><img src="assets/tsh-mark.png" alt="" width="26" height="30"><span><b>Ambassadors Admin</b><small>Transcended Study Hub</small></span></a>
+    <div class="tools" id="tools" hidden>
+      <span class="who" id="who"></span>
+      <a class="btn sec2" id="hubAdmin" href="#" target="_blank" rel="noopener" title="Open the Hub admin"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3h5v5M17 3l-7 7M15 11v5H4V5h5"/></svg><span class="lbl">Hub admin</span></a>
+      <button class="btn sec2" id="refresh" type="button" title="Refresh"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v4h-4"/></svg><span class="lbl">Refresh</span></button>
+      <button class="btn sec2" id="logout" type="button"><span>Sign out</span></button>
+    </div>
+  </div>
+</header>
+
+<section class="login" id="loginView">
+  <form id="loginForm" novalidate>
+    <h1>Admin sign in</h1>
+    <p class="muted">For the TSH team only. Use your email and the admin password set for you.</p>
+    <label for="l_email">Email</label>
+    <input id="l_email" name="email" type="email" autocomplete="username" required>
+    <label for="l_pw">Password</label>
+    <input id="l_pw" name="password" type="password" autocomplete="current-password" required>
+    <button class="btn pri" type="submit">Sign in</button>
+    <div class="msg" role="status" aria-live="polite"></div>
+    <p class="preview" id="previewNote" hidden>Preview: the backend isn't connected yet, so this shows sample data. Sign in with any details.</p>
+  </form>
+</section>
+
+<main class="dash wrap" id="dashView" hidden>
+  <div class="banner" id="banner" hidden></div>
+  <div class="kpiRow" id="kpis"></div>
+  <div class="bar">
+    <div class="tabs" role="tablist" id="tabs">
+      <button type="button" data-t="wds" class="on">Withdrawals <i id="c_wds"></i></button>
+      <button type="button" data-t="apps">Applications <i id="c_apps"></i></button>
+      <button type="button" data-t="ambs">Ambassadors <i id="c_ambs"></i></button>
+    </div>
+    <input id="q" type="search" placeholder="Search name, code, phone, ref" aria-label="Search">
+    <select id="f" aria-label="Filter by status"></select>
+  </div>
+  <div class="items" id="list"></div>
+  <p class="small muted" style="margin-top:20px">Prefer the spreadsheet? <a id="sheetLink" href="#" target="_blank" rel="noopener">Open the Google Sheet</a>. Changes made there send the same emails.</p>
+</main>
+
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"><form id="dlgForm" novalidate></form></div>
+<div class="toastA" id="toastA" role="status"></div>
+
+<script>
+{
+const C = window.TSH_CONFIG || {};
+const PREVIEW = !C.endpoint;
+const HUB_ADMIN = C.hubAdminUrl || "https://admin.transcendedstudyhub.com/";
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) {} } };
+let token = store.get("tshAdminToken"), DATA = null, tab = "wds";
+
+const toast = t => { const el = $("#toastA"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 3200); };
+const fmtDate = v => { if (!v) return "-"; const d = new Date(v); return isNaN(d) ? esc(v) : d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+const kw = v => "K" + Number(v || 0).toLocaleString("en-GB");
+
+/* ---------- API ---------- */
+async function api(body) {
+  if (PREVIEW) return fakeApi(body);
+  const res = await fetch(C.endpoint, { method: "POST", body: JSON.stringify({ type: "admin", token, ...body }) });
+  const out = await res.json();
+  if (out.auth) { signOut(out.error); throw new Error(out.error); }
+  return out;
+}
+
+/* ---------- sign in ---------- */
+$("#previewNote").hidden = !PREVIEW;
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, msg = f.querySelector(".msg"), btn = f.querySelector("button");
+  msg.className = "msg";
+  btn.disabled = true; btn.textContent = "Signing in…";
+  try {
+    const out = await api({ action: "login", email: f.email.value.trim(), password: f.password.value });
+    if (!out.ok) { msg.className = "msg err"; msg.textContent = out.error || "Couldn't sign in."; return; }
+    token = out.token; store.set("tshAdminToken", token); f.password.value = "";
+    await load(true);
+  } catch (err) { msg.className = "msg err"; msg.textContent = err.message || "Couldn't reach the server. Check your connection."; }
+  finally { btn.disabled = false; btn.textContent = "Sign in"; }
+});
+function signOut(reason) {
+  token = null; store.set("tshAdminToken", null); DATA = null;
+  $("#dashView").hidden = true; $("#tools").hidden = true; $("#loginView").hidden = false;
+  if (reason) { const m = $("#loginForm .msg"); m.className = "msg err"; m.textContent = reason; }
+}
+$("#logout").addEventListener("click", () => signOut());
+
+/* ---------- load + render ---------- */
+async function load(first) {
+  const btn = $("#refresh"); btn.disabled = true;
+  try {
+    const out = await api({ action: "data" });
+    if (!out.ok) { toast(out.error || "Couldn't load data."); return; }
+    DATA = out;
+    $("#loginView").hidden = true; $("#dashView").hidden = false; $("#tools").hidden = false;
+    $("#who").textContent = "Signed in as " + out.me;
+    $("#hubAdmin").href = out.hubAdminUrl || HUB_ADMIN;
+    $("#sheetLink").href = out.sheetUrl || "#";
+    if (first) setTab(tab); else render();
+  } catch (err) { if (token) toast("Couldn't refresh. Check your connection."); }
+  finally { btn.disabled = false; }
+}
+$("#refresh").addEventListener("click", () => load());
+setInterval(() => { if (token && DATA && document.visibilityState === "visible" && !$("#dlg").classList.contains("on")) load(); }, 60000);
+
+const FILTERS = {
+  wds: [["Pending", "Waiting to be paid"], ["Paid", "Paid"], ["Rejected", "Rejected"], ["", "All"]],
+  apps: [["open", "Needs action"], ["New", "New"], ["Account created", "Ready to upgrade"], ["Upgraded", "Approved"], ["Declined", "Declined"], ["", "All"]],
+  ambs: [["Yes", "Active"], ["No", "Inactive"], ["", "All"]]
+};
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  $("#f").innerHTML = FILTERS[t].map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  render();
+}
+$("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-t]"); if (b) setTab(b.dataset.t); });
+$("#q").addEventListener("input", () => render());
+$("#f").addEventListener("change", () => render());
+
+function render() {
+  if (!DATA) return;
+  const { apps, wds, ambs } = DATA, now = Date.now();
+  const pending = wds.filter(w => w.Status === "Pending");
+  const overdue = pending.filter(w => w["Due by"] && new Date(w["Due by"]) < now);
+  const month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  const paidMonth = wds.filter(w => w.Status === "Paid" && new Date(w["Paid on"]) >= month).reduce((t, w) => t + Number(w["Amount (K)"] || 0), 0);
+  const toUpgrade = apps.filter(a => a.Status === "Account created").length, fresh = apps.filter(a => a.Status === "New").length;
+
+  $("#kpis").innerHTML = [
+    ["Withdrawals waiting", pending.length + (pending.length ? ` · ${kw(pending.reduce((t, w) => t + Number(w["Amount (K)"] || 0), 0))}` : ""), pending.length ? "m" : ""],
+    ["Ready to upgrade", toUpgrade, ""], ["New applications", fresh, ""], ["Paid this month", kw(paidMonth), ""]
+  ].map(([l, v, c]) => `<div class="k"><span>${esc(l)}</span><b class="${c}">${esc(v)}</b></div>`).join("");
+
+  const ban = $("#banner");
+  if (pending.length) {
+    ban.hidden = false;
+    ban.innerHTML = `<svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="flex:none;color:var(--money)"><circle cx="10" cy="10" r="8"/><path d="M10 6v5M10 14h.01"/></svg>
+      <span><b>${pending.length} withdrawal${pending.length > 1 ? "s" : ""} waiting${overdue.length ? `, ${overdue.length} overdue` : ""}.</b> After sending the money, mark each payout as paid on the <a href="${esc(DATA.hubAdminUrl || HUB_ADMIN)}" target="_blank" rel="noopener">Hub admin</a> too, so the ambassador's balance updates.</span>`;
+  } else ban.hidden = true;
+
+  $("#c_wds").textContent = pending.length || ""; $("#c_apps").textContent = (fresh + toUpgrade) || ""; $("#c_ambs").textContent = ambs.length || "";
+
+  const q = $("#q").value.trim().toLowerCase(), f = $("#f").value;
+  const match = o => !q || Object.values(o).join(" ").toLowerCase().includes(q);
+  let html = "";
+  if (tab === "wds") {
+    const rows = wds.filter(w => (!f || w.Status === f) && match(w)).sort((a, b) => (b.Status === "Pending") - (a.Status === "Pending"));
+    html = rows.map(w => {
+      const late = w.Status === "Pending" && w["Due by"] && new Date(w["Due by"]) < now;
+      return `<article class="item">
+        <div class="iHead"><div><h3>${esc(w.Name)} <span class="muted small">${esc(w.Code)}</span></h3><p>${esc(w.Ref)} · requested ${fmtDate(w.Requested)}${w.Type === "Month-end auto" ? " · month-end" : ""}</p></div>
+          <div style="text-align:right"><div class="amt">${kw(w["Amount (K)"])}</div><span class="badge b-${late ? "Overdue" : esc(w.Status)}">${late ? "Overdue" : esc(w.Status)}</span></div></div>
+        <div class="payto"><span class="muted">Pay to</span> <b>${esc(w.Network)} ${esc(w["Mobile money no."])}</b><span class="muted">${esc(w["Name on mobile money"])}</span>
+          <button class="copy" type="button" data-copy="${esc(w["Mobile money no."])}">Copy number</button></div>
+        <div class="facts2">
+          <div><span>Due by</span><b>${fmtDate(w["Due by"])}</b></div>
+          ${w.Status === "Paid" ? `<div><span>Paid on</span><b>${fmtDate(w["Paid on"])}</b></div><div><span>Payment ref</span><b>${esc(w["Payment ref"] || "-")}</b></div><div><span>Marked paid on Hub</span><b>${esc(w["Marked paid on Hub"] || "Not confirmed")}</b></div>` : ""}
+          ${w.Status === "Rejected" ? `<div><span>Reason</span><b>${esc(w["Reason (if rejected)"] || "-")}</b></div>` : ""}
+          ${w["Handled by"] ? `<div><span>Handled by</span><b>${esc(w["Handled by"])}</b></div>` : ""}
+          <div><span>Ambassador email</span><b>${esc(w.Email)}</b></div>
+        </div>
+        ${w.Status === "Pending" ? `<div class="acts"><button class="btn pri" type="button" data-act="paid" data-ref="${esc(w.Ref)}">Mark paid</button><button class="btn danger" type="button" data-act="reject" data-ref="${esc(w.Ref)}">Reject</button></div>` : ""}
+      </article>`;
+    }).join("");
+  }
+  if (tab === "apps") {
+    const rows = apps.filter(a => (f === "open" ? (a.Status === "New" || a.Status === "Account created") : (!f || a.Status === f)) && match(a));
+    html = rows.map(a => `<article class="item">
+      <div class="iHead"><div><h3>${esc(a["Full name"])}</h3><p>${esc(a.Institution)} · ${esc(a.Town)}, ${esc(a.Province)} · applied ${fmtDate(a.Submitted)}</p></div>
+        <span class="badge b-${esc(String(a.Status).split(" ")[0])}">${a.Status === "Account created" ? "Ready to upgrade" : esc(a.Status)}</span></div>
+      <div class="facts2">
+        <div><span>Email</span><b>${esc(a.Email)}</b></div><div><span>WhatsApp</span><b>${esc(a.Phone)}</b></div>
+        <div><span>Hub account</span><b>${esc(a["Hub account email"] || "Not confirmed yet")}</b></div>
+        <div><span>Payout</span><b>${esc(a.Network)} ${esc(a["Mobile money no."])}</b></div>
+        ${a["Ambassador code"] ? `<div><span>Code</span><b>${esc(a["Ambassador code"])}</b></div>` : ""}
+      </div>
+      <details class="more"><summary>More details</summary><div class="facts2">
+        <div><span>Reference</span><b>${esc(a.Ref)}</b></div><div><span>Name on mobile money</span><b>${esc(a["Name on mobile money"])}</b></div>
+        <div><span>Name on Hub</span><b>${esc(a["Name on Hub account"] || "-")}</b></div><div><span>Confirmed on</span><b>${fmtDate(a["Account confirmed on"])}</b></div>
+        <div><span>Channels</span><b>${esc(a.Channels || "-")}</b></div><div><span>Upgraded on</span><b>${fmtDate(a["Upgraded on"])}</b></div>
+        <div style="grid-column:1/-1"><span>Why they applied</span><b>${esc(a.Why)}</b></div>
+        ${a["Notes from ambassador"] ? `<div style="grid-column:1/-1"><span>Their note</span><b>${esc(a["Notes from ambassador"])}</b></div>` : ""}
+      </div></details>
+      ${a.Status === "New" || a.Status === "Account created" ? `<div class="acts">
+        <button class="btn pri" type="button" data-act="approve" data-ref="${esc(a.Ref)}">${a.Status === "New" ? "Approve anyway" : "Approve and send code"}</button>
+        <button class="btn danger" type="button" data-act="decline" data-ref="${esc(a.Ref)}">Decline</button></div>` : ""}
+    </article>`).join("");
+  }
+  if (tab === "ambs") {
+    const rows = ambs.filter(a => (!f || String(a.Active).toLowerCase() === f.toLowerCase()) && match(a));
+    html = rows.map(a => `<article class="item">
+      <div class="iHead"><div><h3>${esc(a["Full name"])} <span class="muted small">${esc(a.Code)}</span></h3><p>Joined ${fmtDate(a.Joined)}</p></div><span class="badge b-${esc(a.Active)}">${a.Active === "Yes" ? "Active" : "Inactive"}</span></div>
+      <div class="facts2">
+        <div><span>Phone</span><b>${esc(a.Phone)}</b></div><div><span>Email</span><b>${esc(a.Email)}</b></div>
+        <div><span>Hub account</span><b>${esc(a["Hub account email"])}</b></div><div><span>Payout</span><b>${esc(a.Network)} ${esc(a["Mobile money no."])}</b></div>
+        <div><span>Name on number</span><b>${esc(a["Name on mobile money"])}</b></div>
+        <div><span>Total paid</span><b>${kw(wds.filter(w => w.Code === a.Code && w.Status === "Paid").reduce((t, w) => t + Number(w["Amount (K)"] || 0), 0))}</b></div>
+      </div></article>`).join("");
+  }
+  $("#list").innerHTML = html || `<div class="empty">Nothing here${q ? " for that search" : ""}.</div>`;
+}
+
+/* ---------- actions ---------- */
+$("#list").addEventListener("click", async e => {
+  const c = e.target.closest("[data-copy]");
+  if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast("Number copied"); } catch (err) { toast(c.dataset.copy); } return; }
+  const b = e.target.closest("[data-act]"); if (b) openDialog(b.dataset.act, b.dataset.ref);
+});
+
+function openDialog(act, ref) {
+  const w = DATA.wds.find(x => x.Ref === ref), a = DATA.apps.find(x => x.Ref === ref);
+  const hub = esc(DATA.hubAdminUrl || HUB_ADMIN);
+  const T = {
+    paid: { title: `Mark ${kw(w?.["Amount (K)"])} as paid`, ok: "Mark paid", body: `
+      <p class="muted">To ${esc(w?.Name)}, ${esc(w?.Network)} ${esc(w?.["Mobile money no."])}. They'll be emailed straight away.</p>
+      <label for="d_ref">Payment reference <span class="req">*</span></label><input id="d_ref" name="payRef" required placeholder="e.g. MP241209.1532.A12345">
+      <label class="check"><input type="checkbox" name="hubMarked" required><span>I've also marked this payout as paid on the <a class="hubLink" href="${hub}" target="_blank" rel="noopener">Hub admin ↗</a></span></label>` },
+    reject: { title: "Reject this withdrawal", ok: "Reject", danger: true, body: `
+      <p class="muted">${esc(w?.Name)} asked for ${kw(w?.["Amount (K)"])}. They'll be emailed the reason.</p>
+      <label for="d_reason">Reason <span class="req">*</span></label><textarea id="d_reason" name="reason" required placeholder="e.g. Your validated balance is K180. Please request K180 or less."></textarea>` },
+    approve: { title: `Approve ${esc(a?.["Full name"])}`, ok: "Approve and send welcome email", body: `
+      <p class="muted">Hub account: <b>${esc(a?.["Hub account email"] || a?.Email)}</b></p>
+      <label for="d_code">Ambassador code <span class="req">*</span></label><input id="d_code" name="code" required placeholder="e.g. TSH-MWAPE" autocapitalize="characters" spellcheck="false">
+      <label class="check"><input type="checkbox" name="hubDone" required><span>I've upgraded their account to Ambassador on the <a class="hubLink" href="${hub}" target="_blank" rel="noopener">Hub admin ↗</a></span></label>` },
+    decline: { title: `Decline ${esc(a?.["Full name"])}?`, ok: "Decline", danger: true, body: `<p class="muted">They'll get a polite email saying we can't take their application forward right now.</p>` }
+  }[act];
+  const f = $("#dlgForm");
+  f.innerHTML = `<h2 id="dlgTitle">${T.title}</h2>${T.body}<div class="msg" role="status"></div>
+    <div class="acts" style="margin-top:22px"><button class="btn sec2" type="button" data-close>Cancel</button><button class="btn ${T.danger ? "danger" : "pri"}" type="submit">${esc(T.ok)}</button></div>`;
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const d = Object.fromEntries(new FormData(f)), msg = f.querySelector(".msg"), btn = f.querySelector("[type=submit]");
+    const need = [...f.querySelectorAll("[required]")].find(i => i.type === "checkbox" ? !i.checked : !i.value.trim());
+    if (need) { msg.className = "msg err"; msg.textContent = need.type === "checkbox" ? "Please confirm the Hub step first." : "Please fill in the required field."; return; }
+    btn.disabled = true; btn.textContent = "Saving…";
+    try {
+      const out = await api({ action: act, ref, ...d, hubMarked: !!d.hubMarked });
+      if (!out.ok) { msg.className = "msg err"; msg.textContent = out.error || "That didn't work."; return; }
+      closeDialog(); toast({ paid: "Marked paid. The ambassador has been emailed.", reject: "Rejected. The ambassador has been told.", approve: "Approved. Welcome email sent.", decline: "Declined. They've been told." }[act]);
+      await load();
+    } catch (err) { msg.className = "msg err"; msg.textContent = "Couldn't reach the server. Try again."; }
+    finally { btn.disabled = false; btn.textContent = T.ok; }
+  };
+  $("#dlg").classList.add("on");
+  setTimeout(() => f.querySelector("input,textarea,button[type=submit]")?.focus(), 30);
+}
+const closeDialog = () => $("#dlg").classList.remove("on");
+$("#dlg").addEventListener("click", e => { if (e.target.id === "dlg" || e.target.closest("[data-close]")) closeDialog(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDialog(); });
+
+/* ---------- preview data (only when no endpoint is set) ---------- */
+function fakeApi(b) {
+  const day = n => new Date(Date.now() + n * 864e5).toISOString();
+  fakeApi.db ||= {
+    apps: [
+      { Ref: "APP-261209-K3X9", Submitted: day(0), Status: "Account created", "Full name": "Mwape Banda", Email: "mwape@example.com", Phone: "260971234567", Institution: "UNZA", Town: "Lusaka", Province: "Lusaka", Channels: "WhatsApp, Campus / class", Why: "I tutor first-years and they need structured revision.", Network: "Airtel Money", "Mobile money no.": "260971234567", "Name on mobile money": "Mwape Banda", "Hub account email": "mwape@example.com", "Name on Hub account": "Mwape Banda", "Account confirmed on": day(0) },
+      { Ref: "APP-261208-P7QD", Submitted: day(-1), Status: "New", "Full name": "Chanda Phiri", Email: "chanda@example.com", Phone: "260961112233", Institution: "CBU", Town: "Kitwe", Province: "Copperbelt", Channels: "TikTok", Why: "I have 4,000 followers studying engineering.", Network: "MTN MoMo", "Mobile money no.": "260961112233", "Name on mobile money": "Chanda Phiri" },
+      { Ref: "APP-261201-ZZ12", Submitted: day(-8), Status: "Upgraded", "Full name": "Natasha Mulenga", Email: "natasha@example.com", Phone: "260955554444", Institution: "Evelyn Hone", Town: "Lusaka", Province: "Lusaka", Why: "Class rep.", Network: "Zamtel Kwacha", "Mobile money no.": "260955554444", "Name on mobile money": "Natasha Mulenga", "Hub account email": "natasha@example.com", "Ambassador code": "TSH-NATASHA", "Upgraded on": day(-6) }
+    ],
+    wds: [
+      { Ref: "WD-261208-A1B2", Requested: day(-1.2), Type: "On request", Status: "Pending", Code: "TSH-NATASHA", Name: "Natasha Mulenga", Email: "natasha@example.com", "Amount (K)": 250, Network: "Zamtel Kwacha", "Mobile money no.": "260955554444", "Name on mobile money": "Natasha Mulenga", "Due by": day(-0.2) },
+      { Ref: "WD-261202-C3D4", Requested: day(-7), Type: "On request", Status: "Paid", Code: "TSH-NATASHA", Name: "Natasha Mulenga", Email: "natasha@example.com", "Amount (K)": 120, Network: "Zamtel Kwacha", "Mobile money no.": "260955554444", "Name on mobile money": "Natasha Mulenga", "Due by": day(-6), "Paid on": day(-6.5), "Payment ref": "ZM1202.889", "Handled by": "cathymud22@gmail.com", "Marked paid on Hub": "Yes" }
+    ],
+    ambs: [{ Code: "TSH-NATASHA", "Full name": "Natasha Mulenga", Phone: "260955554444", Email: "natasha@example.com", "Hub account email": "natasha@example.com", Network: "Zamtel Kwacha", "Mobile money no.": "260955554444", "Name on mobile money": "Natasha Mulenga", Active: "Yes", Joined: day(-6) }]
+  };
+  const db = fakeApi.db;
+  if (b.action === "login") return { ok: true, token: "preview", name: "Preview" };
+  if (b.action === "data") return { ok: true, me: "Preview", ...JSON.parse(JSON.stringify(db)), hubAdminUrl: HUB_ADMIN, sheetUrl: "#" };
+  const w = db.wds.find(x => x.Ref === b.ref), a = db.apps.find(x => x.Ref === b.ref);
+  if (b.action === "paid") Object.assign(w, { Status: "Paid", "Paid on": day(0), "Payment ref": b.payRef, "Marked paid on Hub": "Yes", "Handled by": "preview" });
+  if (b.action === "reject") Object.assign(w, { Status: "Rejected", "Reason (if rejected)": b.reason, "Handled by": "preview" });
+  if (b.action === "approve") { Object.assign(a, { Status: "Upgraded", "Ambassador code": b.code.toUpperCase(), "Upgraded on": day(0) }); db.ambs.push({ Code: b.code.toUpperCase(), "Full name": a["Full name"], Phone: a.Phone, Email: a.Email, "Hub account email": a["Hub account email"] || a.Email, Network: a.Network, "Mobile money no.": a["Mobile money no."], "Name on mobile money": a["Name on mobile money"], Active: "Yes", Joined: day(0) }); }
+  if (b.action === "decline") a.Status = "Declined";
+  return { ok: true };
+}
+
+/* ---------- start ---------- */
+if (token) load(true); else $("#loginView").hidden = false;
+}
+</script>
+</body>
+</html>

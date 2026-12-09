@@ -3,6 +3,8 @@
 window.TSH_CONFIG = {
   endpoint: "",
   hubUrl: "https://transcendedstudyhub.com/",
+  // Hub admin, where the team upgrades accounts and records payouts (linked from the admin dashboard)
+  hubAdminUrl: "https://admin.transcendedstudyhub.com/",
   // The page ambassadors land on after logging in to the Hub (copy it from the address bar)
   hubDashboardUrl: "https://transcendedstudyhub.com/",
   // Show the Hub inside "My account"? Only works once the Hub's developers allow it
